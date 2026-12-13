@@ -6,6 +6,8 @@
 2. **MacBook / Workstation `stdio` MCP Server (`jarvis-mcp`)** — Exposes 12 JARVIS Brain, DevCompany, AST RepoMap, Memory, and Nightly R&D tools directly inside AI coding IDEs (Antigravity, Cursor, Claude Code, VS Code).
 3. **OpenAI-Compatible Local Gateway (`/v1/models`, `/v1/chat/completions`, `/v1/embeddings`)** — Standard REST & SSE endpoints serving local `Qwen3-Coder-30B-A3B`, `Qwen3-1.7B`, `jarvis-agent` (RAG + tools), and `bge-m3` embeddings behind JARVIS's LAN Zero-Trust guard.
 
+> Looking for end-to-end daily prompts, CLI examples, OpenAI Python SDK snippets, voice activation, and HUD color legends? See **[`USER_GUIDE.md`](USER_GUIDE.md)**.
+
 ---
 
 ## 1. Opening `/studio` Web Mission Control

@@ -1,7 +1,7 @@
 # J.A.R.V.I.S. — Autonomous Local AI Software Company & Edge Systems Workstation
 
 [![CI](https://img.shields.io/github/actions/workflow/status/cagritas/jarvis/ci.yml?branch=main&label=CI&color=00c48c)](https://github.com/cagritas/jarvis/actions/workflows/ci.yml)
-[![Version v5.2.0](https://img.shields.io/badge/Version-v5.2.0-ff1f3d.svg)](CHANGELOG.md)
+[![Version v5.2.1](https://img.shields.io/badge/Version-v5.2.1-ff1f3d.svg)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-3776AB.svg)](LICENSE)
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB.svg)](https://www.python.org/)
 [![Vulkan 1.4 MoE](https://img.shields.io/badge/Vulkan-1.4%20RADV%20Renoir-AC162C.svg)](infra/brain_stack/systemd/jarvis-llm.service)
@@ -117,7 +117,7 @@ curl -X POST http://127.0.0.1:8000/v1/company/missions/<MISSION_ID>/approve \
   -H "Content-Type: application/json" -d '{"approved":true}'
 ```
 
-For full walkthroughs across `16 GB`, `32 GB`, and `64 GB+` systems, see **[Step-by-Step DIY Build Guide](docs/DIY_BUILD_GUIDE.md)**.
+For full walkthroughs across `16 GB`, `32 GB`, and `64 GB+` systems, see **[Step-by-Step DIY Build Guide](docs/DIY_BUILD_GUIDE.md)**. Once running, follow **[User & Daily Operations Guide](docs/USER_GUIDE.md)** to chat with JARVIS, operate `/studio`, connect your IDE over MCP, and use the OpenAI gateway.
 
 ---
 
@@ -149,6 +149,7 @@ For full walkthroughs across `16 GB`, `32 GB`, and `64 GB+` systems, see **[Step
 
 ## Technical Documentation Deep-Dives
 
+- **[User & Daily Operations Guide](docs/USER_GUIDE.md)** — How to talk to and operate JARVIS daily across `/studio` (3 tabs), `jarvis-cli`, IDE `jarvis-mcp`, OpenAI `/v1` API, offline voice, and the 61 FPS Android HUD.
 - **[Step-by-Step DIY Build Guide](docs/DIY_BUILD_GUIDE.md)** — Turnkey instructions (`16 GB` / `32 GB` / `64 GB+` hardware tiers, software-only track, Android HUD pairing, voice setup, and optional chassis).
 - **[Studio Web Mission Control, IDE MCP & OpenAI Gateway](docs/STUDIO_AND_MCP.md)** — Browser DevCompany mission dashboard (`/studio`), IDE `stdio` MCP configuration (`jarvis-mcp`), and OpenAI SDK integration.
 - **[Autonomous Local AI Software Company](docs/AI_SOFTWARE_COMPANY.md)** — KV-prefix pinning math, AST centrality `RepoMap`, `--unshare-net` `bubblewrap` + `git worktree` isolation, `Qwen3-1.7B` log compression, and self-learning `engineering_lessons`.

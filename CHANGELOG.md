@@ -13,6 +13,15 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ---
 
+## [5.2.1] - 2026-12-13
+
+User & Daily Operations Guide (`docs/USER_GUIDE.md`)
+
+### Added
+- **End-to-End Daily User Guide** ([`docs/USER_GUIDE.md`](docs/USER_GUIDE.md)): Added a structured operator manual covering all 6 interaction channels (`/studio` Web Mission Control tabs 1–3, `jarvis-cli` REPL & Gear 1–3 prompts, IDE `stdio` MCP bridge, OpenAI-compatible `/v1` Python SDK usage, optional voice biometrics, and 61 FPS OpenGL HUD visual cues), cross-linked from [`README.md`](README.md), [`docs/DIY_BUILD_GUIDE.md`](docs/DIY_BUILD_GUIDE.md), and [`docs/STUDIO_AND_MCP.md`](docs/STUDIO_AND_MCP.md).
+
+---
+
 ## [5.2.0] - 2026-12-13
 
 Self-Learning Engineering Memory, Local Autonomy Analytics & Autonomous Nightly R&D
