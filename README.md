@@ -1,7 +1,7 @@
 # J.A.R.V.I.S. — Autonomous Local AI Software Company & Edge Systems Workstation
 
 [![CI](https://img.shields.io/github/actions/workflow/status/cagritas/jarvis/ci.yml?branch=main&label=CI&color=00c48c)](https://github.com/cagritas/jarvis/actions/workflows/ci.yml)
-[![Version v5.0.1](https://img.shields.io/badge/Version-v5.0.1-ff1f3d.svg)](CHANGELOG.md)
+[![Version v5.1.0](https://img.shields.io/badge/Version-v5.1.0-ff1f3d.svg)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-3776AB.svg)](LICENSE)
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB.svg)](https://www.python.org/)
 [![Vulkan 1.4 MoE](https://img.shields.io/badge/Vulkan-1.4%20RADV%20Renoir-AC162C.svg)](infra/brain_stack/systemd/jarvis-llm.service)
@@ -34,7 +34,7 @@
 | Domain | Architecture & Implementation | Verified Production Metrics |
 |---|---|---|
 | **Dual-LLM MoE Fleet** | [`Qwen3-Coder-30B-A3B-Instruct (IQ4_XS)`](docs/MODEL_BENCHMARK_REPORT.md) (`:8081`, `--parallel 2 --kv-unified`) + co-resident [`Qwen3-1.7B (Q4_K_M)`](docs/MODEL_BENCHMARK_REPORT.md) (`:8084`) | **`35 / 35` score** across 13 empirical runs · `10.42–11.31 tok/s` (`30B`) + **`173.9 ms` TTFT** / `18.45 tok/s` (`1.7B`) · `19.22 / 24.0 GiB` combined GTT |
-| **5-Agent DevCompany** | [`brain/company/`](brain/company/) (`Architect -> 2x Coders -> QA -> Reviewer -> CEO Gate`) with shared leading KV-prefix (`cache_prompt: true`) | Live offline E2E mission (`token_guard`): **completed in `239.4 s`** · **`92 / 100` Principal Reviewer score** · `ruff` + `5/5` `pytest` passing on merged `main` |
+| **5-Agent DevCompany & Studio** | [`brain/company/`](brain/company/) (`Architect -> 2x Coders -> QA -> Reviewer -> CEO Gate`) + [`/studio`](docs/STUDIO_AND_MCP.md) Mission Control & [`jarvis-mcp`](brain/mcp/jarvis_mcp_server.py) | Live offline E2E mission (`token_guard`): **completed in `239.4 s`** · **`92 / 100` Principal Reviewer score** · zero-build browser UI + IDE `stdio` MCP bridge & OpenAI `/v1/chat/completions` gateway |
 | **AST Code Intelligence** | [`code_intel.py`](brain/company/code_intel.py) + [`code_intel_ops.py`](brain/tools/code_intel_ops.py) (`build_repo_map`, `read_symbol`, `search_code`) | Ranks files by import centrality & slices exact AST symbol ranges to fit large repositories cleanly inside `16K`/slot local KV budgets |
 | **Two-Zone Zero-Trust Sandbox** | [`worktree_sandbox.py`](brain/company/worktree_sandbox.py) + [`bwrap_sandbox.py`](brain/security/bwrap_sandbox.py) + [`policy_engine.py`](brain/security/policy_engine.py) | Isolated `git worktree` + `bwrap --ro-bind / / --unshare-net` during autonomous coding/QA; single **Tier-1 CEO Merge Gate** & **Tier-2 `HMAC-SHA256`** locks |
 | **3-Layer Temporal Memory** | [`PostgreSQL 16 + pgvector`](brain/memory/schema.sql) HNSW + local `bge-m3-Q8_0` (`1024-dim`, `:8083`) | Bi-temporal facts (`valid_from` / `superseded_by`), `knowledge_cache`, `procedural_playbooks`, and self-learning **`engineering_lessons`** |
@@ -48,7 +48,7 @@
 
 ```mermaid
 flowchart TB
-    User["Clients: WebSocket CLI / IDE / REST / Android HUD"] -->|"LAN CIDR + X-Jarvis-Token"| API["FastAPI + SynapseBus (:8000)"]
+    User["Clients: /studio Web UI / IDE MCP / OpenAI SDK / CLI / Android HUD"] -->|"LAN CIDR + Token / Bearer"| API["FastAPI + SynapseBus + OpenAI Gateway (:8000)"]
     API --> Router["CortexRouter (<1 ms deterministic, ai_mode=local_only)"]
     API --> Company["DevCompany Orchestrator (PostgreSQL FSM + KV Prefix Pinning)"]
 
@@ -128,11 +128,13 @@ For full walkthroughs across `16 GB`, `32 GB`, and `64 GB+` systems, see **[Step
 ├── .github/workflows/ci.yml     # Automated Ruff lint + pytest CI on push & pull requests
 ├── Makefile                     # One-command setup, lint, test, model download & APK build
 ├── brain/                       # Python 3.12 Async Cognitive Brain, DevCompany & Security Kernel
-│   ├── api/                     # FastAPI server, SynapseBus WebSocket hub, wire protocol
+│   ├── api/                     # FastAPI server, OpenAI-compatible gateway, SynapseBus WS hub
 │   ├── company/                 # 5-agent DevCompany orchestrator, AST RepoMap, Git Worktree sandbox
 │   ├── core/                    # Deterministic CortexRouter, ExecutiveLoop, Persona, Proprioception
+│   ├── mcp/                     # Standards-compliant stdio MCP server (jarvis-mcp) for IDEs
 │   ├── memory/                  # PostgreSQL 16 + pgvector HNSW schema, bge-m3 embedder, temporal graph
 │   ├── security/                # 3-Tier PolicyEngine, HMAC-SHA256 challenge, bwrap kernel sandbox
+│   ├── studio/                  # Zero-build /studio Web Mission Control UI (missions, diff, memory)
 │   ├── tools/                   # code_intel, hardware telemetry, SearXNG+PDF, fs/git, memory graph
 │   ├── voice/                   # Optional offline Turkish pipeline (openWakeWord, Whisper, Piper, ECAPA)
 │   ├── hud/                     # Browser fallback HUD assets (/hud/)
@@ -148,6 +150,7 @@ For full walkthroughs across `16 GB`, `32 GB`, and `64 GB+` systems, see **[Step
 ## Technical Documentation Deep-Dives
 
 - **[Step-by-Step DIY Build Guide](docs/DIY_BUILD_GUIDE.md)** — Turnkey instructions (`16 GB` / `32 GB` / `64 GB+` hardware tiers, software-only track, Android HUD pairing, voice setup, and optional chassis).
+- **[Studio Web Mission Control, IDE MCP & OpenAI Gateway](docs/STUDIO_AND_MCP.md)** — Browser DevCompany mission dashboard (`/studio`), IDE `stdio` MCP configuration (`jarvis-mcp`), and OpenAI SDK integration.
 - **[Autonomous Local AI Software Company](docs/AI_SOFTWARE_COMPANY.md)** — KV-prefix pinning math, AST centrality `RepoMap`, `--unshare-net` `bubblewrap` + `git worktree` isolation, `Qwen3-1.7B` log compression, and self-learning `engineering_lessons`.
 - **[Architecture & Zero-Trust Design](docs/ARCHITECTURE.md)** — Dual-LLM routing (`local_only`), `SynapseBus`, `bubblewrap` kernel sandboxing, Tier 1/2 Gatekeeper, and bi-temporal knowledge graphs.
 - **[Local LLM Tournament & Stress Benchmark Report](docs/MODEL_BENCHMARK_REPORT.md)** — 13-run empirical evaluation (`Qwen3-Coder-30B-A3B`, `gpt-oss-20b`, `Gemma-4-26B`, `GLM-4.7-Flash`, sidecars), APU shared-PPT discovery, and stress telemetry.

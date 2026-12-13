@@ -8,9 +8,20 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
-### Planned (Phase 5 / 6)
-- `/studio` Web Mission Control UI and MacBook IDE MCP bridge (`v5.1.0`).
+### Planned (Phase 6)
 - Compounding `engineering_lessons` analytics and autonomous nightly R&D (`v5.2.0`).
+
+---
+
+## [5.1.0] - 2026-12-13
+
+`/studio` Web Mission Control, MacBook IDE MCP Server & OpenAI Local Model Gateway
+
+### Added
+- **`/studio` Web Mission Control UI** ([`brain/studio/`](brain/studio/), [`infra/brain_stack/mac_jarvis_studio.sh`](infra/brain_stack/mac_jarvis_studio.sh)): Zero-build dark/crimson browser mission control interface for registering DevCompany repositories, inspecting AST `RepoMap` snapshots, launching 5-agent engineering missions, monitoring live `SynapseBus` department updates, auditing Principal Reviewer scorecards & unified diffs, executing one-click CEO Merge Gate approvals, and querying/storing `pgvector` temporal memory.
+- **OpenAI-Compatible Local Model Gateway** ([`brain/api/openai_gateway.py`](brain/api/openai_gateway.py), [`brain/api/server.py`](brain/api/server.py)): Exposed `/v1/models`, `/v1/chat/completions` (REST + SSE streaming for `qwen3-coder-30b-a3b`, `qwen3-1.7b-fast`, and `jarvis-agent` full RAG/tool loop), and `/v1/embeddings` (`bge-m3`) behind LAN Zero-Trust CIDR + Bearer/token verification, alongside `GET /v1/company/projects/{slug}/repo-map` and `POST /v1/memory/graph`.
+- **Standards-Compliant `stdio` MCP Server (`jarvis-mcp`)** ([`brain/mcp/jarvis_mcp_server.py`](brain/mcp/jarvis_mcp_server.py), [`infra/brain_stack/mac_jarvis_mcp.sh`](infra/brain_stack/mac_jarvis_mcp.sh)): JSON-RPC 2.0 MCP server (newline-JSON & `Content-Length` framing) exposing 9 tools (`jarvis_health`, `jarvis_ask`, `company_*`, `memory_graph`) and 3 read-only JSON resources for direct IDE integration over SSH `stdio`.
+- **Tests & Documentation** ([`brain/tests/test_studio_mcp_and_openai.py`](brain/tests/test_studio_mcp_and_openai.py), [`docs/STUDIO_AND_MCP.md`](docs/STUDIO_AND_MCP.md)): Added comprehensive protocol, OpenAI streaming/proxy, LAN Zero-Trust Bearer auth, RepoMap/Memory REST, and `/studio` UI test coverage.
 
 ---
 

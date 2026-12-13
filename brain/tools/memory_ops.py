@@ -7,33 +7,42 @@ from typing import Any
 from brain.tools.registry import ToolContext, ToolDefinition
 
 
-async def _handle_memory_graph(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
-    if ctx.hippocampus is None:
+async def execute_memory_graph(
+    hippocampus: Any | None,
+    *,
+    action: str = "recall",
+    category: str = "preference",
+    subject: str = "",
+    fact_text: str = "",
+    confidence: float = 0.92,
+    query: str = "",
+    include_history: bool = False,
+) -> dict[str, Any]:
+    """Execute remember or recall against Hippocampus temporal knowledge graph."""
+    if hippocampus is None:
         return {"error": "Hippocampus veritabani baglantisi aktif degil."}
 
-    action = str(args.get("action", "recall")).strip().lower()
-    if action == "remember":
-        category = str(args.get("category", "preference")).strip().lower()
-        if category not in {"preference", "project", "hardware", "person", "rule"}:
-            category = "preference"
-        subject = str(args.get("subject", "")).strip()
-        fact_text = str(args.get("fact_text", "")).strip()
-        if not subject or not fact_text:
+    act = action.strip().lower()
+    if act == "remember":
+        cat = category.strip().lower()
+        if cat not in {"preference", "project", "hardware", "person", "rule"}:
+            cat = "preference"
+        subj = subject.strip()
+        fact = fact_text.strip()
+        if not subj or not fact:
             return {"error": "subject ve fact_text alanlari zorunludur."}
-        confidence = float(args.get("confidence", 0.92))
-        return await ctx.hippocampus.upsert_temporal_fact(
-            category=category,
-            subject=subject,
-            fact_text=fact_text,
+        return await hippocampus.upsert_temporal_fact(
+            category=cat,
+            subject=subj,
+            fact_text=fact,
             confidence=confidence,
         )
 
-    if action == "recall":
-        query = str(args.get("query", "")).strip()
-        if not query:
+    if act == "recall":
+        q = query.strip()
+        if not q:
             return {"error": "recall icin query zorunludur."}
-        include_history = bool(args.get("include_history", False))
-        mem = await ctx.hippocampus.recall_context(query=query, top_facts=6, top_episodes=3, include_history=include_history)
+        mem = await hippocampus.recall_context(query=q, top_facts=6, top_episodes=3, include_history=include_history)
         return {
             "facts": [
                 {
@@ -50,7 +59,20 @@ async def _handle_memory_graph(args: dict[str, Any], ctx: ToolContext) -> dict[s
             "episodes": mem.episodes,
         }
 
-    return {"error": f"Bilinmeyen memory_graph action: {action}"}
+    return {"error": f"Bilinmeyen memory_graph action: {act}"}
+
+
+async def _handle_memory_graph(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    return await execute_memory_graph(
+        ctx.hippocampus,
+        action=str(args.get("action", "recall")),
+        category=str(args.get("category", "preference")),
+        subject=str(args.get("subject", "")),
+        fact_text=str(args.get("fact_text", "")),
+        confidence=float(args.get("confidence", 0.92)),
+        query=str(args.get("query", "")),
+        include_history=bool(args.get("include_history", False)),
+    )
 
 
 MEMORY_GRAPH_TOOL = ToolDefinition(

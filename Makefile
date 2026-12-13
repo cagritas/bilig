@@ -1,4 +1,4 @@
-.PHONY: help setup lint test download-models docker-up deploy bench build-hud
+.PHONY: help setup lint test download-models docker-up deploy bench build-hud studio mcp
 
 PYTHON ?= python3
 VENV_DIR ?= .venv
@@ -15,6 +15,8 @@ help:
 	@echo "  make deploy           Sync brain + infra to JARVIS host via deploy_brain.sh"
 	@echo "  make bench            Run 7-dimension LLM tournament benchmark script"
 	@echo "  make build-hud        Build 40KB OpenGL ES 2.0 Android HUD APK"
+	@echo "  make studio           Open /studio Web Mission Control authenticated in browser"
+	@echo "  make mcp              Print IDE MCP stdio bridge path"
 
 setup:
 	$(PYTHON) -m venv $(VENV_DIR)
@@ -41,3 +43,9 @@ bench:
 
 build-hud:
 	./android_hud/build_and_install.sh --build-only
+
+studio:
+	./infra/brain_stack/mac_jarvis_studio.sh
+
+mcp:
+	@echo "Configure your IDE MCP server command to: $(CURDIR)/infra/brain_stack/mac_jarvis_mcp.sh"

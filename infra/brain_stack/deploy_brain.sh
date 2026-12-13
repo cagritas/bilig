@@ -28,6 +28,7 @@ sudo -u cagri /opt/jarvis/venv/bin/pip install -e /opt/jarvis/brain -q
 ln -sf /opt/jarvis/venv/bin/jarvis-cli /usr/local/bin/jarvis-cli
 ln -sf /opt/jarvis/venv/bin/jarvis-cli /usr/local/bin/jarvis
 ln -sf /opt/jarvis/venv/bin/jarvis-voice /usr/local/bin/jarvis-voice
+ln -sf /opt/jarvis/venv/bin/jarvis-mcp /usr/local/bin/jarvis-mcp
 cat <<'LOGIN_EOF' > /usr/local/bin/jarvis-gemini-login
 #!/usr/bin/env bash
 set -euo pipefail

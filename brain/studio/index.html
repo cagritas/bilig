@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>J.A.R.V.I.S. // Studio Mission Control</title>
+  <link rel="stylesheet" href="/studio/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-group">
+      <span class="pulse-dot" id="ws-dot"></span>
+      <div>
+        <div class="brand-title">J.A.R.V.I.S. <span class="slash">//</span> STUDIO MISSION CONTROL</div>
+        <div class="brand-sub">
+          <span id="meta-version">v--</span>
+          <span class="sep">·</span>
+          <span id="meta-mode">--</span>
+          <span class="sep">·</span>
+          <span id="ws-status-label">WS: CONNECTING</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="telemetry-strip" id="telemetry-strip">
+      <div class="tele-chip"><span class="tele-k">CPU</span><span class="tele-v" id="tele-cpu">--°C</span></div>
+      <div class="tele-chip"><span class="tele-k">iGPU</span><span class="tele-v" id="tele-igpu">--°C</span></div>
+      <div class="tele-chip"><span class="tele-k">GTT</span><span class="tele-v" id="tele-gtt">-- GiB</span></div>
+      <div class="tele-chip"><span class="tele-k">RAM FREE</span><span class="tele-v" id="tele-ram">-- GiB</span></div>
+      <div class="tele-chip"><span class="tele-k">HUD</span><span class="tele-v" id="tele-hud">--</span></div>
+    </div>
+
+    <div class="header-actions">
+      <button class="btn btn-ghost" id="btn-hud-wake" title="Wake HUD Screen">Wake HUD</button>
+      <button class="btn btn-ghost" id="btn-hud-standby" title="Standby HUD">Standby</button>
+      <button class="btn btn-outline" id="btn-open-token">Token Auth</button>
+    </div>
+  </header>
+
+  <nav class="tabbar">
+    <button class="tab-btn active" data-tab="company">Software Company (Missions &amp; Projects)</button>
+    <button class="tab-btn" data-tab="brain">Brain Console &amp; Temporal Memory</button>
+    <div class="nav-right" id="live-stage-banner">
+      <span class="stage-pill" id="live-stage-text">Idle — Ready for Mission</span>
+    </div>
+  </nav>
+
+  <!-- TAB 1: SOFTWARE COMPANY -->
+  <main id="tab-company" class="studio-grid">
+    <!-- LEFT PANE: PROJECTS & MISSION LAUNCHER -->
+    <section class="pane pane-left">
+      <div class="pane-header">
+        <h2>Projects</h2>
+        <button class="btn btn-sm btn-outline" id="btn-toggle-project">+ New Project</button>
+      </div>
+
+      <form id="new-project-form" class="card form-card hidden">
+        <div class="field">
+          <label for="proj-slug">Project Slug *</label>
+          <input id="proj-slug" type="text" placeholder="my-service" pattern="[A-Za-z0-9_-]+" required />
+        </div>
+        <div class="field">
+          <label for="proj-path">Repo Path (optional)</label>
+          <input id="proj-path" type="text" placeholder="/opt/jarvis/workspaces/projects/my-service" />
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="proj-branch">Default Branch</label>
+            <input id="proj-branch" type="text" value="main" />
+          </div>
+          <div class="field">
+            <label for="proj-test">Test Command</label>
+            <input id="proj-test" type="text" value="pytest -q" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="proj-lint">Lint Command</label>
+          <input id="proj-lint" type="text" value="ruff check ." />
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Register Project</button>
+          <button type="button" class="btn btn-ghost" id="btn-cancel-project">Cancel</button>
+        </div>
+      </form>
+
+      <div id="projects-list" class="list-stack">
+        <div class="empty-note">Loading registered projects...</div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="pane-header">
+        <h2>Launch Mission</h2>
+      </div>
+
+      <form id="launch-mission-form" class="card form-card">
+        <div class="field">
+          <label for="mission-project">Target Project *</label>
+          <select id="mission-project" required>
+            <option value="">Select project...</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="mission-title">Mission Title *</label>
+          <input id="mission-title" type="text" placeholder="Add rate limiter middleware" minlength="2" required />
+        </div>
+        <div class="field">
+          <label for="mission-brief">Engineering Brief *</label>
+          <textarea id="mission-brief" rows="4" placeholder="Describe target behavior, edge cases, and tests..." minlength="5" required></textarea>
+        </div>
+        <button type="submit" class="btn btn-primary btn-full">Launch 5-Agent Mission</button>
+      </form>
+    </section>
+
+    <!-- CENTER PANE: PIPELINE & MISSION FEED -->
+    <section class="pane pane-center">
+      <div class="pipeline-bar" id="pipeline-bar">
+        <div class="pipe-step" data-stage="architecting">
+          <span class="pipe-num">01</span>
+          <span class="pipe-name">Architect</span>
+        </div>
+        <div class="pipe-step" data-stage="coding">
+          <span class="pipe-num">02</span>
+          <span class="pipe-name">Coders (2x)</span>
+        </div>
+        <div class="pipe-step" data-stage="qa_fixing">
+          <span class="pipe-num">03</span>
+          <span class="pipe-name">QA + 1.7B</span>
+        </div>
+        <div class="pipe-step" data-stage="reviewing">
+          <span class="pipe-num">04</span>
+          <span class="pipe-name">Reviewer</span>
+        </div>
+        <div class="pipe-step" data-stage="awaiting_ceo">
+          <span class="pipe-num">05</span>
+          <span class="pipe-name">CEO Gate</span>
+        </div>
+      </div>
+
+      <div class="filter-bar">
+        <div class="filter-pills" id="mission-filters">
+          <button class="pill active" data-filter="all">All</button>
+          <button class="pill" data-filter="active">Active</button>
+          <button class="pill" data-filter="awaiting_ceo">Awaiting CEO</button>
+          <button class="pill" data-filter="merged">Merged</button>
+          <button class="pill" data-filter="failed">Failed / Rejected</button>
+        </div>
+        <button class="btn btn-sm btn-ghost" id="btn-refresh-missions">Refresh</button>
+      </div>
+
+      <div id="missions-feed" class="list-stack">
+        <div class="empty-note">Loading missions...</div>
+      </div>
+    </section>
+
+    <!-- RIGHT PANE: MISSION INSPECTOR & DIFF / CEO GATE -->
+    <section class="pane pane-right">
+      <div id="inspector-empty" class="empty-state">
+        <div class="empty-title">No Mission Selected</div>
+        <p>Select a mission card from the feed or launch a new 5-agent mission to inspect its TaskDAG, Reviewer verdict, and unified git diff.</p>
+      </div>
+
+      <div id="inspector-body" class="hidden">
+        <div class="inspector-header">
+          <div>
+            <div class="inspector-eyebrow">
+              <span id="insp-project" class="mono">--</span>
+              <span class="sep">·</span>
+              <span id="insp-branch" class="mono">--</span>
+            </div>
+            <h2 id="insp-title">--</h2>
+          </div>
+          <span id="insp-status-badge" class="status-badge">--</span>
+        </div>
+
+        <p id="insp-brief" class="brief-box"></p>
+
+        <!-- 1-CLICK CEO MERGE GATE -->
+        <div id="ceo-gate-bar" class="gate-card hidden">
+          <div class="gate-title">CEO Merge Gate (Tier 1)</div>
+          <p class="gate-sub">All sandbox lint/tests and Principal Reviewer checks passed. Inspect the unified diff below before merging into the target branch.</p>
+          <div class="gate-controls">
+            <input id="ceo-reason-input" type="text" placeholder="Optional approval or rejection note..." />
+            <button id="btn-ceo-approve" class="btn btn-success">Approve &amp; Merge (--no-ff)</button>
+            <button id="btn-ceo-reject" class="btn btn-danger">Reject</button>
+          </div>
+        </div>
+
+        <div id="active-cancel-bar" class="cancel-bar hidden">
+          <span>Mission currently running on isolated worktree...</span>
+          <button id="btn-cancel-mission" class="btn btn-sm btn-danger">Cancel Mission</button>
+        </div>
+
+        <div id="insp-error-box" class="error-box hidden"></div>
+
+        <!-- ARCHITECTURE & TASK DAG -->
+        <div class="detail-block">
+          <h3>Architecture &amp; TaskDAG</h3>
+          <p id="insp-arch-summary" class="muted-text">--</p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Task</th>
+                  <th>Files</th>
+                  <th>Deps</th>
+                  <th>Slot</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="insp-tasks-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- PRINCIPAL REVIEWER SCORECARD -->
+        <div class="detail-block" id="insp-review-block">
+          <div class="block-head">
+            <h3>Principal Reviewer Scorecard</h3>
+            <span id="insp-review-score" class="score-pill">-- / 100</span>
+          </div>
+          <p id="insp-review-summary" class="muted-text">--</p>
+          <div id="insp-review-details" class="review-lists"></div>
+        </div>
+
+        <!-- UNIFIED DIFF VIEWER -->
+        <div class="detail-block">
+          <div class="block-head">
+            <h3>Unified Diff</h3>
+            <span id="insp-qa-rounds" class="mono muted-text">QA Rounds: 0</span>
+          </div>
+          <pre id="insp-diff" class="diff-viewer">No diff generated yet.</pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- TAB 2: BRAIN CONSOLE & TEMPORAL MEMORY -->
+  <main id="tab-brain" class="brain-grid hidden">
+    <section class="pane brain-chat-pane">
+      <div class="pane-header">
+        <h2>Brain Console (Local Dual-LLM + RAG)</h2>
+        <span class="mono muted-text" id="chat-gear-label">Gear: Auto</span>
+      </div>
+
+      <div id="brain-approval-banner" class="gate-card hidden">
+        <div class="gate-title" id="brain-app-title">Gatekeeper Approval Required</div>
+        <p id="brain-app-summary" class="gate-sub"></p>
+        <pre id="brain-app-diff" class="diff-viewer small hidden"></pre>
+        <div class="gate-controls">
+          <input id="brain-app-code" type="text" placeholder="4-digit PIN (Tier 2 only)" class="hidden" />
+          <button id="btn-brain-approve" class="btn btn-success">Approve</button>
+          <button id="btn-brain-reject" class="btn btn-danger">Deny</button>
+        </div>
+      </div>
+
+      <div id="chat-log" class="chat-log">
+        <div class="chat-msg sys">Connected to JARVIS SynapseBus. Ask anything about system status, local files, or engineering tasks.</div>
+      </div>
+
+      <form id="chat-form" class="chat-input-bar">
+        <input id="chat-input" type="text" placeholder="Send a message to JARVIS Brain..." autocomplete="off" required />
+        <button type="submit" class="btn btn-primary" id="btn-chat-send">Send</button>
+      </form>
+    </section>
+
+    <section class="pane memory-pane">
+      <div class="pane-header">
+        <h2>Temporal Knowledge Graph</h2>
+      </div>
+
+      <form id="memory-recall-form" class="card form-card">
+        <div class="field">
+          <label for="mem-query">Semantic Recall (`pgvector` HNSW)</label>
+          <div class="inline-row">
+            <input id="mem-query" type="text" placeholder="Search preferences, hardware facts, lessons..." required />
+            <button type="submit" class="btn btn-primary">Recall</button>
+          </div>
+        </div>
+      </form>
+
+      <div id="mem-results" class="list-stack">
+        <div class="empty-note">Enter a query to search temporal facts and episodic history.</div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="pane-header">
+        <h2>Remember Temporal Fact</h2>
+      </div>
+
+      <form id="memory-remember-form" class="card form-card">
+        <div class="field-row">
+          <div class="field">
+            <label for="mem-cat">Category</label>
+            <select id="mem-cat">
+              <option value="project">project</option>
+              <option value="preference">preference</option>
+              <option value="hardware">hardware</option>
+              <option value="rule">rule</option>
+              <option value="person">person</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="mem-subj">Subject *</label>
+            <input id="mem-subj" type="text" placeholder="coding style" required />
+          </div>
+        </div>
+        <div class="field">
+          <label for="mem-fact">Fact Statement *</label>
+          <textarea id="mem-fact" rows="2" placeholder="Always run ruff before pytest." required></textarea>
+        </div>
+        <button type="submit" class="btn btn-outline btn-full">Store Fact</button>
+      </form>
+    </section>
+  </main>
+
+  <!-- AST REPOMAP MODAL -->
+  <div id="repomap-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <h3 id="repomap-title">AST RepoMap</h3>
+        <button class="btn btn-sm btn-ghost" id="btn-close-repomap">Close</button>
+      </div>
+      <div id="repomap-meta" class="mono muted-text mb-8">--</div>
+      <pre id="repomap-content" class="repomap-pre"></pre>
+    </div>
+  </div>
+
+  <!-- ZERO-TRUST TOKEN MODAL -->
+  <div id="token-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>JARVIS LAN Zero-Trust Auth</h3>
+        <button class="btn btn-sm btn-ghost" id="btn-close-token">Close</button>
+      </div>
+      <p class="muted-text mb-8">
+        Enter the 64-character token from <code>/opt/jarvis/.hud_token</code> (or launch via <code>mac_jarvis_studio.sh</code> to inject automatically).
+      </p>
+      <form id="token-form">
+        <div class="field">
+          <label for="token-input">X-Jarvis-Token</label>
+          <input id="token-input" type="password" placeholder="Paste 64-char hex token..." required />
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Save &amp; Connect</button>
+          <button type="button" class="btn btn-ghost" id="btn-clear-token">Clear</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/studio/app.js"></script>
+</body>
+</html>

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "jarvis-brain"
-version = "5.0.1"
+version = "5.1.0"
 description = "Autonomous Local AI Software Company & Dual-LLM Engineering Brain (Qwen3-Coder-30B-A3B + Qwen3-1.7B + Zero-Trust Gatekeeper + Temporal pgvector Hippocampus)"
 requires-python = ">=3.11"
 dependencies = [
@@ -53,6 +53,7 @@ cad = [
 [project.scripts]
 jarvis-cli = "brain.cli.jarvis_cli:main"
 jarvis-voice = "brain.cli.jarvis_voice_cli:main"
+jarvis-mcp = "brain.mcp.jarvis_mcp_server:main"
 
 [tool.setuptools]
 packages = [
@@ -60,6 +61,7 @@ packages = [
     "brain.api",
     "brain.company",
     "brain.core",
+    "brain.mcp",
     "brain.memory",
     "brain.security",
     "brain.tools",

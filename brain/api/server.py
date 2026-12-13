@@ -8,10 +8,11 @@ import hmac
 import ipaddress
 import json
 from collections import defaultdict
+from collections.abc import Mapping
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
@@ -20,12 +21,14 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from brain import __version__
+from brain.api.openai_gateway import build_openai_router
 from brain.api.protocol import (
     ApprovalResolutionPayload,
     ChatRequest,
     SynapseEnvelope,
     SynapseEventType,
 )
+from brain.company.code_intel import build_repo_map
 from brain.company.orchestrator import CompanyOrchestrator
 from brain.company.specs import CompanyMissionRequest, CompanyProjectRequest
 from brain.config import BrainSettings, ensure_hmac_secret, ensure_hud_token, get_settings
@@ -41,7 +44,7 @@ from brain.tools.code_intel_ops import CODE_INTEL_TOOL
 from brain.tools.fs_git_ops import WORKSPACE_FS_GIT_TOOL
 from brain.tools.gemini_research import GEMINI_CLI_TOOL
 from brain.tools.hardware_ops import HARDWARE_TOOL
-from brain.tools.memory_ops import MEMORY_GRAPH_TOOL
+from brain.tools.memory_ops import MEMORY_GRAPH_TOOL, execute_memory_graph
 from brain.tools.registry import ToolRegistry
 from brain.tools.web_research import WEB_RESEARCH_TOOL
 
@@ -80,6 +83,18 @@ class HudEffectRequest(BaseModel):
     message: str | None = None
 
 
+class MemoryGraphRequest(BaseModel):
+    """REST /v1/memory/graph payload for Studio and MCP clients."""
+
+    action: Literal["remember", "recall"] = "recall"
+    category: str = "preference"
+    subject: str = ""
+    fact_text: str = ""
+    confidence: float = 0.92
+    query: str = ""
+    include_history: bool = False
+
+
 def _is_loopback_host(host: str | None) -> bool:
     if not host:
         return False
@@ -107,6 +122,19 @@ def _is_allowed_lan_host(host: str | None, cidrs: tuple[str, ...]) -> bool:
         except ValueError:
             continue
     return False
+
+
+def _extract_supplied_token(
+    headers: Mapping[str, str],
+    query_params: Mapping[str, str],
+) -> str | None:
+    direct = headers.get("X-Jarvis-Token") or query_params.get("token")
+    if direct:
+        return direct
+    auth = headers.get("Authorization") or ""
+    if auth[:7].lower() == "bearer ":
+        return auth[7:].strip()
+    return None
 
 
 def _authorize_client(
@@ -225,6 +253,9 @@ class BrainRuntime:
             from brain.voice.session_controller import VoiceRuntime
 
             self.voice = VoiceRuntime(settings)
+        self.gateway_http = httpx.AsyncClient(
+            timeout=httpx.Timeout(max(120.0, settings.llm_timeout_s), connect=10.0),
+        )
         self._telemetry_task: asyncio.Task[None] | None = None
 
     async def start(self) -> None:
@@ -256,6 +287,7 @@ class BrainRuntime:
                 pass
         await self.company.close()
         await self.loop.close()
+        await self.gateway_http.aclose()
         await self.hippocampus.close()
         await self.embedder.close()
 
@@ -297,14 +329,14 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
     @app.middleware("http")
     async def _lan_zero_trust_guard(request: Request, call_next):
         client_host = request.client.host if request.client else None
-        is_hud_asset = request.url.path == "/hud" or request.url.path.startswith("/hud/")
-        supplied = request.headers.get("X-Jarvis-Token") or request.query_params.get("token")
+        is_ui_shell = request.url.path in {"/hud", "/studio"} or request.url.path.startswith(("/hud/", "/studio/"))
+        supplied = _extract_supplied_token(request.headers, request.query_params)
         allowed, reason = _authorize_client(
             host=client_host,
             supplied_token=supplied,
             allowed_cidrs=cfg.allowed_lan_cidrs,
             expected_token=runtime.hud_token,
-            require_token_on_lan=not is_hud_asset,
+            require_token_on_lan=not is_ui_shell,
         )
         if not allowed:
             return JSONResponse(status_code=403, content={"detail": reason})
@@ -425,6 +457,44 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
     async def list_company_projects() -> dict[str, Any]:
         return {"projects": await runtime.company.list_projects()}
 
+    @app.get("/v1/company/projects/{slug}/repo-map")
+    async def get_company_project_repo_map(
+        slug: str,
+        max_tokens: int = 2000,
+        query: str | None = None,
+    ) -> dict[str, Any]:
+        proj = await runtime.company.get_project(slug)
+        if proj is None:
+            raise HTTPException(status_code=404, detail=f"Kayitli proje bulunamadi: '{slug}'")
+        focus = (query or "").strip() or None
+        clamped = max(400, min(6000, max_tokens))
+        rm = await asyncio.to_thread(build_repo_map, Path(proj["repo_path"]), max_tokens=clamped, focus_query=focus)
+        return {
+            "slug": slug,
+            "repo_root": rm.repo_root,
+            "total_files": rm.total_files,
+            "included_files": rm.included_files,
+            "estimated_tokens": rm.estimated_tokens,
+            "repo_map": rm.rendered_map,
+        }
+
+    @app.post("/v1/memory/graph")
+    async def memory_graph_endpoint(req: MemoryGraphRequest) -> dict[str, Any]:
+        if req.action == "remember" and (not req.subject.strip() or not req.fact_text.strip()):
+            raise HTTPException(status_code=400, detail="remember icin subject ve fact_text alanlari zorunludur.")
+        if req.action == "recall" and not req.query.strip():
+            raise HTTPException(status_code=400, detail="recall icin query alani zorunludur.")
+        return await execute_memory_graph(
+            runtime.hippocampus,
+            action=req.action,
+            category=req.category,
+            subject=req.subject,
+            fact_text=req.fact_text,
+            confidence=req.confidence,
+            query=req.query,
+            include_history=req.include_history,
+        )
+
     @app.post("/v1/company/missions")
     async def create_company_mission(req: CompanyMissionRequest) -> dict[str, Any]:
         try:
@@ -517,7 +587,7 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
         token: str | None = None,
     ) -> None:
         client_host = ws.client.host if ws.client else None
-        supplied = ws.headers.get("X-Jarvis-Token") or token
+        supplied = _extract_supplied_token(ws.headers, ws.query_params) or token
         allowed, _ = _authorize_client(
             host=client_host,
             supplied_token=supplied,
@@ -665,9 +735,15 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
         finally:
             await vsession.close()
 
+    app.include_router(build_openai_router())
+
     hud_dir = Path(__file__).resolve().parent.parent / "hud"
     hud_dir.mkdir(parents=True, exist_ok=True)
     app.mount("/hud", StaticFiles(directory=str(hud_dir), html=True), name="hud")
+
+    studio_dir = Path(__file__).resolve().parent.parent / "studio"
+    studio_dir.mkdir(parents=True, exist_ok=True)
+    app.mount("/studio", StaticFiles(directory=str(studio_dir), html=True), name="studio")
 
     return app
 

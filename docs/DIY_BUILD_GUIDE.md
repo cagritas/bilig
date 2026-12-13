@@ -146,5 +146,6 @@ See [`hardware/README.md`](../hardware/README.md) for slicer profiles (`~242 g` 
 
 - **`/health` check:** `curl -fsS http://127.0.0.1:8000/health` should show `"status": "ok"` and all 5 dependencies (`postgres`, `llm`, `fast_llm`, `embed`, `searxng`) as `"ok"`.
 - **Interactive CLI:** `jarvis-cli` (or from MacBook over SSH: `./infra/brain_stack/mac_jarvis_cli.sh`).
+- **Web Mission Control (`/studio`) & IDE MCP:** Run `./infra/brain_stack/mac_jarvis_studio.sh` to open the authenticated DevCompany UI, or point your IDE MCP config at `./infra/brain_stack/mac_jarvis_mcp.sh` (see [`STUDIO_AND_MCP.md`](STUDIO_AND_MCP.md)).
 - **PostgreSQL auth errors running `pytest` from home directory:** Ensure `/opt/jarvis/.env` is `0600` owned by your user and matches `docker-compose.brain.yml` credentials.
 - **Worktree `bwrap` permission errors:** Re-run `sudo apparmor_parser -r /etc/apparmor.d/bwrap` on Ubuntu 24.04+ kernels where unprivileged `userns` is AppArmor-restricted.
