@@ -73,19 +73,30 @@ class Hippocampus:
             raise RuntimeError("Hippocampus baglantisi henuz baslatilmadi.")
         return self._pool
 
-    async def ensure_session(self, session_id: str | None = None, channel: str = "cli") -> str:
+    async def ensure_session(
+        self,
+        session_id: str | None = None,
+        channel: str = "cli",
+        *,
+        title: str = "",
+        agent_id: str | None = None,
+        project_slug: str | None = None,
+    ) -> str:
         """Return an existing session UUID or insert a new session row."""
         pool = self._require_pool()
         sid = uuid.UUID(session_id) if session_id else uuid.uuid4()
         async with pool.acquire() as conn:
             await conn.execute(
                 """
-                INSERT INTO sessions (id, channel)
-                VALUES ($1, $2)
+                INSERT INTO sessions (id, channel, title, agent_id, project_slug)
+                VALUES ($1, $2, $3, $4, $5)
                 ON CONFLICT (id) DO NOTHING
                 """,
                 sid,
                 channel,
+                title[:160],
+                agent_id,
+                project_slug,
             )
         return str(sid)
 
@@ -96,26 +107,197 @@ class Hippocampus:
         content: str,
         embed_text: bool = True,
         precomputed_vec: list[float] | None = None,
+        metadata: dict[str, Any] | None = None,
     ) -> int:
-        """Persist a chat message and optionally index its 1024d embedding."""
+        """Persist a chat message with optional JSONB metadata and index its 1024d embedding."""
         pool = self._require_pool()
         if precomputed_vec is not None:
             vec = precomputed_vec
         else:
             vec = await self._embedder.embed(content) if (embed_text and len(content.strip()) >= 4) else None
+        sid_uuid = uuid.UUID(session_id)
+        meta_json = json.dumps(metadata or {}, ensure_ascii=False)
         async with pool.acquire() as conn:
             row = await conn.fetchrow(
                 """
-                INSERT INTO messages (session_id, role, content, embedding)
-                VALUES ($1, $2, $3, $4)
+                INSERT INTO messages (session_id, role, content, embedding, metadata)
+                VALUES ($1, $2, $3, $4, $5::jsonb)
                 RETURNING id
                 """,
-                uuid.UUID(session_id),
+                sid_uuid,
                 role,
                 content,
                 vec,
+                meta_json,
             )
+            await conn.execute("UPDATE sessions SET updated_at = NOW() WHERE id = $1", sid_uuid)
         return int(row["id"])
+
+    def _row_to_session_dict(self, r: asyncpg.Record) -> dict[str, Any]:
+        return {
+            "id": str(r["id"]),
+            "channel": r["channel"],
+            "title": r["title"] or "",
+            "pinned": bool(r["pinned"]),
+            "archived": bool(r["archived"]),
+            "agent_id": r["agent_id"],
+            "project_slug": r["project_slug"],
+            "metadata": self._decode_json_val(r["metadata"], {}),
+            "started_at": r["started_at"].astimezone(UTC).isoformat(),
+            "updated_at": r["updated_at"].astimezone(UTC).isoformat(),
+            "message_count": int(r["message_count"]) if "message_count" in r and r["message_count"] is not None else 0,
+            "preview": (r["preview"] or "") if "preview" in r else "",
+        }
+
+    async def create_session(
+        self,
+        *,
+        channel: str = "studio",
+        title: str = "",
+        agent_id: str | None = None,
+        project_slug: str | None = None,
+    ) -> dict[str, Any]:
+        pool = self._require_pool()
+        sid = uuid.uuid4()
+        async with pool.acquire() as conn:
+            r = await conn.fetchrow(
+                """
+                INSERT INTO sessions (id, channel, title, agent_id, project_slug)
+                VALUES ($1, $2, $3, $4, $5)
+                RETURNING id, channel, title, pinned, archived, agent_id, project_slug,
+                          metadata, started_at, updated_at, 0::bigint AS message_count, ''::text AS preview
+                """,
+                sid,
+                channel,
+                title[:160],
+                agent_id,
+                project_slug,
+            )
+        return self._row_to_session_dict(r)
+
+    async def get_session(self, session_id: str) -> dict[str, Any] | None:
+        pool = self._require_pool()
+        sid = uuid.UUID(session_id)
+        async with pool.acquire() as conn:
+            r = await conn.fetchrow(
+                """
+                SELECT s.id, s.channel, s.title, s.pinned, s.archived, s.agent_id,
+                       s.project_slug, s.metadata, s.started_at, s.updated_at,
+                       (SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id) AS message_count,
+                       COALESCE((
+                           SELECT LEFT(m.content, 120) FROM messages m
+                           WHERE m.session_id = s.id ORDER BY m.id DESC LIMIT 1
+                       ), '') AS preview
+                FROM sessions s
+                WHERE s.id = $1
+                """,
+                sid,
+            )
+        return self._row_to_session_dict(r) if r else None
+
+    async def list_sessions(
+        self,
+        limit: int = 40,
+        query: str | None = None,
+        include_archived: bool = False,
+    ) -> list[dict[str, Any]]:
+        pool = self._require_pool()
+        lim = max(1, min(100, limit))
+        q = (query or "").strip()
+        async with pool.acquire() as conn:
+            rows = await conn.fetch(
+                """
+                SELECT s.id, s.channel, s.title, s.pinned, s.archived, s.agent_id,
+                       s.project_slug, s.metadata, s.started_at, s.updated_at,
+                       (SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id) AS message_count,
+                       COALESCE((
+                           SELECT LEFT(m.content, 120) FROM messages m
+                           WHERE m.session_id = s.id ORDER BY m.id DESC LIMIT 1
+                       ), '') AS preview
+                FROM sessions s
+                WHERE ($1 OR s.archived = FALSE)
+                  AND (
+                    $2 = ''
+                    OR s.title ILIKE '%' || $2 || '%'
+                    OR EXISTS (
+                        SELECT 1 FROM messages m
+                        WHERE m.session_id = s.id AND m.content ILIKE '%' || $2 || '%'
+                    )
+                  )
+                ORDER BY s.pinned DESC, s.updated_at DESC
+                LIMIT $3
+                """,
+                include_archived,
+                q,
+                lim,
+            )
+        return [self._row_to_session_dict(r) for r in rows]
+
+    async def get_session_messages(self, session_id: str, limit: int = 120) -> list[dict[str, Any]]:
+        pool = self._require_pool()
+        lim = max(1, min(500, limit))
+        async with pool.acquire() as conn:
+            rows = await conn.fetch(
+                """
+                SELECT id, role, content, metadata, created_at
+                FROM messages
+                WHERE session_id = $1
+                ORDER BY id DESC
+                LIMIT $2
+                """,
+                uuid.UUID(session_id),
+                lim,
+            )
+        return [
+            {
+                "id": int(r["id"]),
+                "role": r["role"],
+                "content": r["content"],
+                "metadata": self._decode_json_val(r["metadata"], {}),
+                "created_at": r["created_at"].astimezone(UTC).isoformat(),
+            }
+            for r in reversed(rows)
+        ]
+
+    async def update_session(
+        self,
+        session_id: str,
+        *,
+        title: str | None = None,
+        pinned: bool | None = None,
+        archived: bool | None = None,
+        project_slug: str | None = None,
+    ) -> dict[str, Any] | None:
+        pool = self._require_pool()
+        set_clauses: list[str] = ["updated_at = NOW()"]
+        params: list[Any] = [uuid.UUID(session_id)]
+        idx = 2
+        if title is not None:
+            set_clauses.append(f"title = ${idx}")
+            params.append(title[:160])
+            idx += 1
+        if pinned is not None:
+            set_clauses.append(f"pinned = ${idx}")
+            params.append(bool(pinned))
+            idx += 1
+        if archived is not None:
+            set_clauses.append(f"archived = ${idx}")
+            params.append(bool(archived))
+            idx += 1
+        if project_slug is not None:
+            set_clauses.append(f"project_slug = ${idx}")
+            params.append(project_slug or None)
+            idx += 1
+        sql = f"UPDATE sessions SET {', '.join(set_clauses)} WHERE id = $1"
+        async with pool.acquire() as conn:
+            await conn.execute(sql, *params)
+        return await self.get_session(session_id)
+
+    async def delete_session(self, session_id: str) -> bool:
+        pool = self._require_pool()
+        async with pool.acquire() as conn:
+            res = await conn.execute("DELETE FROM sessions WHERE id = $1", uuid.UUID(session_id))
+        return res.endswith("1")
 
     async def get_recent_messages(self, session_id: str, limit: int = 12) -> list[dict[str, str]]:
         """Return chronological recent messages for working-memory prompt assembly."""
@@ -1056,3 +1238,276 @@ class Hippocampus:
             "avg_review_score": float(row["avg_review_score"] or 0.0),
             "nightly_ready": int(row["nightly_ready"] or 0),
         }
+
+    # --- Phase 7 (v6.0.0): Virtual Software Company Roster, Events & Directives ---
+
+    def _row_to_agent_dict(self, r: asyncpg.Record) -> dict[str, Any]:
+        return {
+            "agent_id": r["agent_id"],
+            "callsign": r["callsign"],
+            "role_title": r["role_title"],
+            "department": r["department"],
+            "zone": r["zone"],
+            "avatar_color": r["avatar_color"],
+            "model_tier": r["model_tier"],
+            "system_persona": r["system_persona"],
+            "custom_directive": r["custom_directive"] or "",
+            "status": r["status"] or "idle",
+            "current_task": r["current_task"] or "",
+            "stats": self._decode_json_val(
+                r["stats_json"],
+                {"missions": 0, "tasks_completed": 0, "consultations": 0, "solo_tasks": 0},
+            ),
+            "updated_at": r["updated_at"].astimezone(UTC).isoformat(),
+        }
+
+    async def seed_company_agents(self, agents: list[dict[str, Any]]) -> None:
+        pool = self._require_pool()
+        async with pool.acquire() as conn:
+            for a in agents:
+                await conn.execute(
+                    """
+                    INSERT INTO company_agents (
+                        agent_id, callsign, role_title, department, zone,
+                        avatar_color, model_tier, system_persona
+                    )
+                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                    ON CONFLICT (agent_id) DO UPDATE SET
+                        callsign = EXCLUDED.callsign,
+                        role_title = EXCLUDED.role_title,
+                        department = EXCLUDED.department,
+                        zone = EXCLUDED.zone,
+                        avatar_color = EXCLUDED.avatar_color,
+                        model_tier = EXCLUDED.model_tier,
+                        system_persona = EXCLUDED.system_persona
+                    """,
+                    a["agent_id"],
+                    a["callsign"],
+                    a["role_title"],
+                    a["department"],
+                    a["zone"],
+                    a.get("avatar_color", "#ff1f3d"),
+                    a.get("model_tier", "qwen3-coder-30b-a3b"),
+                    a.get("system_persona", ""),
+                )
+
+    async def list_company_agents(self) -> list[dict[str, Any]]:
+        pool = self._require_pool()
+        async with pool.acquire() as conn:
+            rows = await conn.fetch("SELECT * FROM company_agents ORDER BY agent_id ASC")
+        return [self._row_to_agent_dict(r) for r in rows]
+
+    async def get_company_agent(self, agent_id: str) -> dict[str, Any] | None:
+        pool = self._require_pool()
+        async with pool.acquire() as conn:
+            r = await conn.fetchrow("SELECT * FROM company_agents WHERE agent_id = $1", agent_id)
+        return self._row_to_agent_dict(r) if r else None
+
+    async def update_company_agent(
+        self,
+        agent_id: str,
+        *,
+        status: str | None = None,
+        current_task: str | None = None,
+        custom_directive: str | None = None,
+        stat_increments: dict[str, int] | None = None,
+    ) -> dict[str, Any] | None:
+        pool = self._require_pool()
+        async with pool.acquire() as conn:
+            row = await conn.fetchrow("SELECT * FROM company_agents WHERE agent_id = $1", agent_id)
+            if not row:
+                return None
+            stats = self._decode_json_val(
+                row["stats_json"],
+                {"missions": 0, "tasks_completed": 0, "consultations": 0, "solo_tasks": 0},
+            )
+            if stat_increments:
+                for k, delta in stat_increments.items():
+                    stats[k] = int(stats.get(k, 0)) + int(delta)
+            new_status = status if status is not None else row["status"]
+            new_task = current_task[:240] if current_task is not None else row["current_task"]
+            new_dir = custom_directive if custom_directive is not None else row["custom_directive"]
+            updated = await conn.fetchrow(
+                """
+                UPDATE company_agents
+                SET status = $2,
+                    current_task = $3,
+                    custom_directive = $4,
+                    stats_json = $5::jsonb,
+                    updated_at = NOW()
+                WHERE agent_id = $1
+                RETURNING *
+                """,
+                agent_id,
+                new_status,
+                new_task,
+                new_dir,
+                json.dumps(stats, ensure_ascii=False),
+            )
+        return self._row_to_agent_dict(updated) if updated else None
+
+    async def append_company_agent_event(
+        self,
+        agent_id: str,
+        event_type: str,
+        summary: str,
+        *,
+        state: str = "idle",
+        zone: str = "",
+        mission_id: str | None = None,
+        payload: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        pool = self._require_pool()
+        mid: uuid.UUID | None = None
+        if mission_id:
+            try:
+                mid = uuid.UUID(mission_id)
+            except ValueError:
+                mid = None
+        async with pool.acquire() as conn:
+            r = await conn.fetchrow(
+                """
+                INSERT INTO company_agent_events (agent_id, mission_id, event_type, state, zone, summary, payload)
+                VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)
+                RETURNING *
+                """,
+                agent_id,
+                mid,
+                event_type,
+                state,
+                zone,
+                summary[:600],
+                json.dumps(payload or {}, ensure_ascii=False),
+            )
+        return {
+            "id": int(r["id"]),
+            "agent_id": r["agent_id"],
+            "mission_id": str(r["mission_id"]) if r["mission_id"] else None,
+            "event_type": r["event_type"],
+            "state": r["state"],
+            "zone": r["zone"],
+            "summary": r["summary"],
+            "payload": self._decode_json_val(r["payload"], {}),
+            "created_at": r["created_at"].astimezone(UTC).isoformat(),
+        }
+
+    async def list_company_agent_events(
+        self,
+        agent_id: str | None = None,
+        limit: int = 40,
+    ) -> list[dict[str, Any]]:
+        pool = self._require_pool()
+        lim = max(1, min(200, limit))
+        async with pool.acquire() as conn:
+            if agent_id:
+                rows = await conn.fetch(
+                    """
+                    SELECT * FROM company_agent_events
+                    WHERE agent_id = $1
+                    ORDER BY created_at DESC, id DESC
+                    LIMIT $2
+                    """,
+                    agent_id,
+                    lim,
+                )
+            else:
+                rows = await conn.fetch(
+                    """
+                    SELECT * FROM company_agent_events
+                    ORDER BY created_at DESC, id DESC
+                    LIMIT $1
+                    """,
+                    lim,
+                )
+        return [
+            {
+                "id": int(r["id"]),
+                "agent_id": r["agent_id"],
+                "mission_id": str(r["mission_id"]) if r["mission_id"] else None,
+                "event_type": r["event_type"],
+                "state": r["state"],
+                "zone": r["zone"],
+                "summary": r["summary"],
+                "payload": self._decode_json_val(r["payload"], {}),
+                "created_at": r["created_at"].astimezone(UTC).isoformat(),
+            }
+            for r in rows
+        ]
+
+    def _row_to_directive_dict(self, r: asyncpg.Record) -> dict[str, Any]:
+        return {
+            "id": str(r["id"]),
+            "scope": r["scope"],
+            "target_id": r["target_id"] or "",
+            "title": r["title"],
+            "content": r["content"],
+            "active": bool(r["active"]),
+            "created_at": r["created_at"].astimezone(UTC).isoformat(),
+            "updated_at": r["updated_at"].astimezone(UTC).isoformat(),
+        }
+
+    async def list_company_directives(
+        self,
+        scope: str | None = None,
+        target_id: str | None = None,
+        active_only: bool = False,
+    ) -> list[dict[str, Any]]:
+        pool = self._require_pool()
+        clauses: list[str] = []
+        params: list[Any] = []
+        if scope:
+            params.append(scope)
+            clauses.append(f"scope = ${len(params)}")
+        if target_id is not None:
+            params.append(target_id)
+            clauses.append(f"target_id = ${len(params)}")
+        if active_only:
+            clauses.append("active = TRUE")
+        where_sql = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+        async with pool.acquire() as conn:
+            rows = await conn.fetch(
+                f"SELECT * FROM company_directives {where_sql} ORDER BY scope ASC, updated_at DESC",
+                *params,
+            )
+        return [self._row_to_directive_dict(r) for r in rows]
+
+    async def upsert_company_directive(
+        self,
+        *,
+        directive_id: str | None = None,
+        scope: str,
+        target_id: str = "",
+        title: str,
+        content: str,
+        active: bool = True,
+    ) -> dict[str, Any]:
+        pool = self._require_pool()
+        did = uuid.UUID(directive_id) if directive_id else uuid.uuid4()
+        async with pool.acquire() as conn:
+            r = await conn.fetchrow(
+                """
+                INSERT INTO company_directives (id, scope, target_id, title, content, active)
+                VALUES ($1, $2, $3, $4, $5, $6)
+                ON CONFLICT (id) DO UPDATE SET
+                    scope = EXCLUDED.scope,
+                    target_id = EXCLUDED.target_id,
+                    title = EXCLUDED.title,
+                    content = EXCLUDED.content,
+                    active = EXCLUDED.active,
+                    updated_at = NOW()
+                RETURNING *
+                """,
+                did,
+                scope,
+                target_id.strip(),
+                title.strip()[:160],
+                content.strip(),
+                bool(active),
+            )
+        return self._row_to_directive_dict(r)
+
+    async def delete_company_directive(self, directive_id: str) -> bool:
+        pool = self._require_pool()
+        async with pool.acquire() as conn:
+            res = await conn.execute("DELETE FROM company_directives WHERE id = $1", uuid.UUID(directive_id))
+        return res.endswith("1")

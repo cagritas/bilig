@@ -178,6 +178,63 @@ MCP_TOOLS: list[dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "company_list_agents",
+        "description": "List all 7 DevCompany virtual office specialists, their current live state, role, zone, and active custom directives.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "company_consult_agent",
+        "description": "Hold a 1-on-1 read-only consultation with a specific DevCompany specialist (atlas, nova, orion, pulse, sentinel, vanguard, nocturne).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "agent_id": {"type": "string", "description": "Specialist agent_id (e.g. 'atlas', 'nova', 'sentinel')."},
+                "message": {"type": "string", "description": "Technical question or design review prompt for this specialist."},
+                "project_slug": {"type": "string", "description": "Optional registered project slug for RepoMap context."},
+            },
+            "required": ["agent_id", "message"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "company_assign_solo_task",
+        "description": "Assign an isolated git worktree coding/verification task to ONE specialist, ending at the CEO Merge Gate.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "agent_id": {"type": "string", "description": "Specialist agent_id (e.g. 'nova', 'orion', 'pulse')."},
+                "project_slug": {"type": "string", "description": "Target registered project slug."},
+                "title": {"type": "string", "description": "Short task title."},
+                "brief": {"type": "string", "description": "Detailed task requirements and target files."},
+                "target_files": {"type": "array", "items": {"type": "string"}},
+            },
+            "required": ["agent_id", "project_slug", "title", "brief"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "company_manage_directives",
+        "description": "List, create/update, or delete persistent CEO company directives across global, project, or agent scopes.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["list", "upsert", "delete"]},
+                "directive_id": {"type": "string", "description": "Directive UUID for update or delete."},
+                "scope": {"type": "string", "enum": ["global", "project", "agent"]},
+                "target_id": {"type": "string", "description": "Project slug or agent_id when scope != global."},
+                "title": {"type": "string"},
+                "content": {"type": "string"},
+                "active": {"type": "boolean"},
+            },
+            "required": ["action"],
+            "additionalProperties": False,
+        },
+    },
 ]
 
 MCP_RESOURCES: list[dict[str, Any]] = [
@@ -203,6 +260,12 @@ MCP_RESOURCES: list[dict[str, Any]] = [
         "uri": "jarvis://company/autonomy",
         "name": "Local Autonomy & Self-Learning Analytics",
         "description": "Live local autonomy percentage, engineering lessons, knowledge cache, and nightly R&D stats.",
+        "mimeType": "application/json",
+    },
+    {
+        "uri": "jarvis://company/agents",
+        "name": "DevCompany 7-Agent Roster & Live States",
+        "description": "Live status, zones, custom directives, and stats of the 7 virtual office specialists.",
         "mimeType": "application/json",
     },
 ]
@@ -370,6 +433,66 @@ class JarvisMcpServer:
             limit = max(1, min(100, int(args.get("limit", 15))))
             return await self._req("GET", "/v1/company/nightly/runs", params={"limit": limit})
 
+        if name == "company_list_agents":
+            return await self._req("GET", "/v1/company/agents")
+
+        if name == "company_consult_agent":
+            agent_id = str(args.get("agent_id", "")).strip()
+            message = str(args.get("message", "")).strip()
+            if not agent_id or not message:
+                raise ValueError("'agent_id' and 'message' are required.")
+            return await self._req(
+                "POST",
+                f"/v1/company/agents/{agent_id}/consult",
+                json_body={
+                    "message": message,
+                    "project_slug": str(args["project_slug"]).strip() if args.get("project_slug") else None,
+                },
+            )
+
+        if name == "company_assign_solo_task":
+            agent_id = str(args.get("agent_id", "")).strip()
+            project_slug = str(args.get("project_slug", "")).strip()
+            title = str(args.get("title", "")).strip()
+            brief = str(args.get("brief", "")).strip()
+            if not agent_id or not project_slug or not title or not brief:
+                raise ValueError("'agent_id', 'project_slug', 'title', and 'brief' are required.")
+            return await self._req(
+                "POST",
+                f"/v1/company/agents/{agent_id}/solo-task",
+                json_body={
+                    "project_slug": project_slug,
+                    "title": title,
+                    "brief": brief,
+                    "target_files": list(args.get("target_files") or []),
+                    "background": True,
+                },
+            )
+
+        if name == "company_manage_directives":
+            act = str(args.get("action", "list")).strip().lower()
+            if act == "list":
+                return await self._req("GET", "/v1/company/directives")
+            if act == "upsert":
+                return await self._req(
+                    "PUT",
+                    "/v1/company/directives",
+                    json_body={
+                        "id": args.get("directive_id"),
+                        "scope": str(args.get("scope", "global")),
+                        "target_id": str(args.get("target_id", "")),
+                        "title": str(args.get("title", "Directive")),
+                        "content": str(args.get("content", "")),
+                        "active": bool(args.get("active", True)),
+                    },
+                )
+            if act == "delete":
+                did = str(args.get("directive_id", "")).strip()
+                if not did:
+                    raise ValueError("'directive_id' is required for delete.")
+                return await self._req("DELETE", f"/v1/company/directives/{did}")
+            raise ValueError(f"Unsupported directives action: {act}")
+
         raise KeyError(f"Unknown MCP tool: {name}")
 
     async def _read_resource(self, uri: str) -> dict[str, Any]:
@@ -381,6 +504,8 @@ class JarvisMcpServer:
             data = await self._req("GET", "/v1/company/missions", params={"limit": 20})
         elif uri == "jarvis://company/autonomy":
             data = await self._req("GET", "/v1/company/autonomy")
+        elif uri == "jarvis://company/agents":
+            data = await self._req("GET", "/v1/company/agents")
         else:
             raise KeyError(f"Unknown resource URI: {uri}")
         return {

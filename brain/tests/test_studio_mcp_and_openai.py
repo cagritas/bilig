@@ -323,10 +323,10 @@ async def test_mcp_server_protocol_tools_resources_and_framing(tmp_path: Path) -
     assert await srv.handle_message({"jsonrpc": "2.0", "method": "notifications/initialized"}) is None
     assert (await srv.handle_message({"jsonrpc": "2.0", "id": 2, "method": "ping"}))["result"] == {}
 
-    # 2. tools/list has all 12 tools
+    # 2. tools/list has all 16 tools
     tlist = await srv.handle_message({"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
     tool_names = {t["name"] for t in tlist["result"]["tools"]}
-    assert len(tool_names) == 12
+    assert len(tool_names) == 16
     assert {
         "jarvis_health",
         "jarvis_ask",
@@ -340,6 +340,10 @@ async def test_mcp_server_protocol_tools_resources_and_framing(tmp_path: Path) -
         "company_autonomy_analytics",
         "company_run_nightly_rnd",
         "company_review_nightly",
+        "company_list_agents",
+        "company_consult_agent",
+        "company_assign_solo_task",
+        "company_manage_directives",
     } == tool_names
 
     # 3. tools/call end-to-end
@@ -407,6 +411,7 @@ async def test_mcp_server_protocol_tools_resources_and_framing(tmp_path: Path) -
         "jarvis://company/projects",
         "jarvis://company/missions",
         "jarvis://company/autonomy",
+        "jarvis://company/agents",
     }
 
     rread = await srv.handle_message(

@@ -13,6 +13,22 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ---
 
+## [6.0.0] - 2026-12-13
+
+JARVIS Unified AI OS, Agentic Browser IDE Workspace & 60 FPS Virtual AI Software Company HQ
+
+### Added
+- **Gemini-Style Persistent Multi-Session Chat & Deep Research** ([`brain/memory/schema.sql`](brain/memory/schema.sql), [`brain/memory/hippocampus.py`](brain/memory/hippocampus.py), [`brain/core/cortex_router.py`](brain/core/cortex_router.py), [`brain/core/executive_loop.py`](brain/core/executive_loop.py)):
+  - Added `GET/POST /v1/sessions`, `GET /v1/sessions/{id}/messages`, `PATCH/DELETE /v1/sessions/{id}`, persisted `metadata` (`gear`, `ttft_ms`, `thought_steps`, `sources`), chat mode switching (`auto`, `fast`, `deep_research`), and async `Qwen3-1.7B` auto-titling (`session.updated`).
+- **Antigravity-Style Agentic IDE Workspace & MacBook Sync** ([`brain/api/workspace_routes.py`](brain/api/workspace_routes.py), [`infra/brain_stack/mac_jarvis_sync.sh`](infra/brain_stack/mac_jarvis_sync.sh)):
+  - Added `/v1/workspace/projects/import` (local directory or validated `git clone`), `/tree`, `/file` (strict path-traversal & `.git` containment), `/git-status`, `/run-check` (ephemeral `git worktree` + `bwrap --unshare-net` lint/pytest execution), `/agent-task`, and bidirectional Mac `rsync` helper `mac_jarvis_sync.sh`.
+- **7-Specialist Virtual AI Software Company, Directives & 1-on-1 Control** ([`brain/company/agents.py`](brain/company/agents.py), [`brain/company/orchestrator.py`](brain/company/orchestrator.py), [`brain/company/prompts.py`](brain/company/prompts.py)):
+  - Seeded canonical specialists `ATLAS`, `NOVA`, `ORION`, `PULSE`, `SENTINEL`, `VANGUARD`, and `NOCTURNE` in PostgreSQL (`company_agents`, `company_agent_events`) alongside hierarchical CEO `company_directives` (`global`, `project`, `agent`), 1-on-1 `POST /v1/company/agents/{id}/consult`, single-agent `POST /v1/company/agents/{id}/solo-task` (ending at CEO Merge Gate), live `company.agent_activity` SynapseBus events, and `16`-tool / `5`-resource MCP support ([`jarvis_mcp_server.py`](brain/mcp/jarvis_mcp_server.py)).
+- **Modular Zero-Build `/studio` PWA & 60 FPS Virtual Office Game** ([`brain/studio/`](brain/studio/)):
+  - Upgraded `/studio` to a full-screen Unified AI OS PWA (`manifest.json`, `js/chat_view.js`, `js/workspace_view.js`, `js/office_game.js`, `js/company_hq.js`, `js/markdown.js`) featuring a 60 FPS HTML5 Canvas office simulation (`Cyber-Tech HQ` and `Pixel Startup Office` toggle), clickable specialists, slide-over 1-on-1 Agent Inspector Drawer, and `Cmd+K` command palette.
+
+---
+
 ## [5.2.1] - 2026-12-13
 
 User & Daily Operations Guide (`docs/USER_GUIDE.md`)

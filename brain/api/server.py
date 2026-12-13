@@ -7,6 +7,7 @@ import base64
 import hmac
 import ipaddress
 import json
+import uuid
 from collections import defaultdict
 from collections.abc import Mapping
 from contextlib import asynccontextmanager
@@ -28,6 +29,7 @@ from brain.api.protocol import (
     SynapseEnvelope,
     SynapseEventType,
 )
+from brain.api.workspace_routes import build_workspace_router
 from brain.company.code_intel import build_repo_map
 from brain.company.nightly_rnd import NightlyRnDEngine
 from brain.company.orchestrator import CompanyOrchestrator
@@ -108,6 +110,59 @@ class NightlyReviewRequest(BaseModel):
 
     approved: bool = True
     reason: str | None = None
+
+
+class SessionCreateRequest(BaseModel):
+    """REST /v1/sessions create payload."""
+
+    title: str = ""
+    channel: str = "studio"
+    agent_id: str | None = None
+    project_slug: str | None = None
+
+
+class SessionPatchRequest(BaseModel):
+    """REST /v1/sessions/{session_id} update payload."""
+
+    title: str | None = None
+    pinned: bool | None = None
+    archived: bool | None = None
+    project_slug: str | None = None
+
+
+class AgentPatchRequest(BaseModel):
+    """REST /v1/company/agents/{agent_id} patch payload."""
+
+    custom_directive: str | None = None
+
+
+class AgentConsultRequest(BaseModel):
+    """REST /v1/company/agents/{agent_id}/consult payload."""
+
+    message: str = Field(min_length=1)
+    project_slug: str | None = None
+    history: list[dict[str, str]] = Field(default_factory=list)
+
+
+class AgentSoloTaskRequest(BaseModel):
+    """REST /v1/company/agents/{agent_id}/solo-task payload."""
+
+    project_slug: str = Field(min_length=1, max_length=64)
+    title: str = Field(min_length=2, max_length=200)
+    brief: str = Field(min_length=3)
+    target_files: list[str] = Field(default_factory=list)
+    background: bool = True
+
+
+class DirectiveUpsertRequest(BaseModel):
+    """REST /v1/company/directives PUT payload."""
+
+    id: str | None = None
+    scope: Literal["global", "project", "agent"] = "global"
+    target_id: str = ""
+    title: str = Field(min_length=1, max_length=160)
+    content: str = Field(min_length=1)
+    active: bool = True
 
 
 def _is_loopback_host(host: str | None) -> bool:
@@ -199,6 +254,8 @@ class SynapseBus:
             SynapseEventType.TELEMETRY_TICK,
             SynapseEventType.SYSTEM_LIFECYCLE,
             SynapseEventType.COMPANY_STAGE,
+            SynapseEventType.COMPANY_AGENT_ACTIVITY,
+            SynapseEventType.SESSION_UPDATED,
         }:
             targets = set(self._all_sockets)
         else:
@@ -281,10 +338,13 @@ class BrainRuntime:
         self._telemetry_task: asyncio.Task[None] | None = None
         self._nightly_task: asyncio.Task[None] | None = None
         self._last_nightly_day: str = ""
+        self._fallback_sessions: dict[str, dict[str, Any]] = {}
+        self._fallback_messages: dict[str, list[dict[str, Any]]] = defaultdict(list)
 
     async def start(self) -> None:
         schema_path = Path(__file__).resolve().parent.parent / "memory" / "schema.sql"
         await self.hippocampus.connect(schema_path=schema_path)
+        await self.company.seed_roster()
         self._telemetry_task = asyncio.create_task(self._telemetry_loop())
         if self.settings.enable_nightly_rnd:
             self._nightly_task = asyncio.create_task(self._nightly_scheduler_loop())
@@ -451,24 +511,221 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
         await runtime.bus.publish(env)
         return {"status": "broadcast", "phase": req.phase}
 
+    async def _ensure_fallback_session(
+        session_id: str | None,
+        channel: str = "studio",
+        title: str = "",
+        agent_id: str | None = None,
+        project_slug: str | None = None,
+    ) -> dict[str, Any]:
+        sid = session_id or str(uuid.uuid4())
+        now = datetime.now(UTC).isoformat()
+        existing = runtime._fallback_sessions.get(sid)
+        if existing:
+            return existing
+        rec = {
+            "id": sid,
+            "channel": channel,
+            "title": title[:160],
+            "pinned": False,
+            "archived": False,
+            "agent_id": agent_id,
+            "project_slug": project_slug,
+            "metadata": {},
+            "started_at": now,
+            "updated_at": now,
+            "message_count": 0,
+            "preview": "",
+        }
+        runtime._fallback_sessions[sid] = rec
+        return rec
+
+    async def _list_sessions_safe(limit: int = 40, q: str = "", include_archived: bool = False) -> list[dict[str, Any]]:
+        if hasattr(runtime.hippocampus, "list_sessions"):
+            try:
+                return await runtime.hippocampus.list_sessions(
+                    limit=limit,
+                    query=q,
+                    include_archived=include_archived,
+                )
+            except Exception:
+                pass
+        rows = list(runtime._fallback_sessions.values())
+        if not include_archived:
+            rows = [r for r in rows if not r.get("archived")]
+        ql = q.strip().lower()
+        if ql:
+            rows = [
+                r for r in rows
+                if ql in (r.get("title") or "").lower()
+                or any(ql in (m.get("content") or "").lower() for m in runtime._fallback_messages.get(r["id"], []))
+            ]
+        rows.sort(key=lambda r: (bool(r.get("pinned")), r.get("updated_at", "")), reverse=True)
+        return rows[:limit]
+
+    async def _get_session_messages_safe(session_id: str, limit: int = 120) -> list[dict[str, Any]]:
+        if hasattr(runtime.hippocampus, "get_session_messages"):
+            try:
+                return await runtime.hippocampus.get_session_messages(session_id, limit=limit)
+            except Exception:
+                pass
+        return list(runtime._fallback_messages.get(session_id, []))[-limit:]
+
+    async def _autotitle_and_sync(session_id: str, user_msg: str) -> None:
+        fb = runtime._fallback_sessions.get(session_id)
+        if fb and fb.get("title"):
+            return
+        title = await runtime.loop.maybe_autotitle_session(session_id, user_msg, runtime.bus.publish)
+        if title and fb is not None and not fb.get("title"):
+            fb["title"] = title
+            fb["updated_at"] = datetime.now(UTC).isoformat()
+
+    @app.get("/v1/sessions")
+    async def list_sessions_endpoint(
+        limit: int = 40,
+        q: str = "",
+        include_archived: bool = False,
+    ) -> dict[str, Any]:
+        return {"sessions": await _list_sessions_safe(limit=limit, q=q, include_archived=include_archived)}
+
+    @app.post("/v1/sessions")
+    async def create_session_endpoint(req: SessionCreateRequest) -> dict[str, Any]:
+        if hasattr(runtime.hippocampus, "create_session"):
+            try:
+                sess = await runtime.hippocampus.create_session(
+                    channel=req.channel,
+                    title=req.title,
+                    agent_id=req.agent_id,
+                    project_slug=req.project_slug,
+                )
+                return {"session": sess}
+            except Exception:
+                pass
+        sess = await _ensure_fallback_session(
+            None,
+            channel=req.channel,
+            title=req.title,
+            agent_id=req.agent_id,
+            project_slug=req.project_slug,
+        )
+        return {"session": sess}
+
+    @app.get("/v1/sessions/{session_id}/messages")
+    async def get_session_messages_endpoint(session_id: str, limit: int = 120) -> dict[str, Any]:
+        try:
+            uuid.UUID(session_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="Gecersiz session_id UUID.") from exc
+        msgs = await _get_session_messages_safe(session_id, limit=limit)
+        return {"session_id": session_id, "messages": msgs}
+
+    @app.patch("/v1/sessions/{session_id}")
+    async def patch_session_endpoint(session_id: str, req: SessionPatchRequest) -> dict[str, Any]:
+        updated: dict[str, Any] | None = None
+        if hasattr(runtime.hippocampus, "update_session"):
+            try:
+                updated = await runtime.hippocampus.update_session(
+                    session_id,
+                    title=req.title,
+                    pinned=req.pinned,
+                    archived=req.archived,
+                    project_slug=req.project_slug,
+                )
+            except Exception:
+                updated = None
+        if updated is None and session_id in runtime._fallback_sessions:
+            rec = runtime._fallback_sessions[session_id]
+            if req.title is not None:
+                rec["title"] = req.title[:160]
+            if req.pinned is not None:
+                rec["pinned"] = bool(req.pinned)
+            if req.archived is not None:
+                rec["archived"] = bool(req.archived)
+            if req.project_slug is not None:
+                rec["project_slug"] = req.project_slug or None
+            rec["updated_at"] = datetime.now(UTC).isoformat()
+            updated = rec
+        if updated is None:
+            raise HTTPException(status_code=404, detail="Oturum bulunamadi.")
+        await runtime.bus.publish(
+            SynapseEnvelope(
+                session_id=session_id,
+                event_type=SynapseEventType.SESSION_UPDATED,
+                payload={"session_id": session_id, **updated},
+            )
+        )
+        return {"session": updated}
+
+    @app.delete("/v1/sessions/{session_id}")
+    async def delete_session_endpoint(session_id: str) -> dict[str, Any]:
+        deleted = False
+        if hasattr(runtime.hippocampus, "delete_session"):
+            try:
+                deleted = await runtime.hippocampus.delete_session(session_id)
+            except Exception:
+                deleted = False
+        if session_id in runtime._fallback_sessions:
+            runtime._fallback_sessions.pop(session_id, None)
+            runtime._fallback_messages.pop(session_id, None)
+            deleted = True
+        runtime.loop._session_kv_history.pop(session_id, None)
+        return {"session_id": session_id, "deleted": deleted}
+
     @app.post("/v1/chat")
     async def chat_endpoint(req: ChatRequest) -> dict[str, Any]:
         sid = await runtime.hippocampus.ensure_session(req.session_id, channel=req.channel)
-        out = await runtime.loop.run_turn(
-            user_message=req.message,
-            emit=runtime.bus.publish,
-            session_id=sid,
-            channel=req.channel,
-            allow_antigravity=req.allow_antigravity,
-        )
+        await _ensure_fallback_session(sid, channel=req.channel, project_slug=req.project_slug)
+        try:
+            out = await runtime.loop.run_turn(
+                user_message=req.message,
+                emit=runtime.bus.publish,
+                session_id=sid,
+                channel=req.channel,
+                allow_antigravity=req.allow_antigravity,
+                mode=req.mode,
+                workspace_context=req.workspace_context,
+            )
+        except TypeError:
+            out = await runtime.loop.run_turn(
+                user_message=req.message,
+                emit=runtime.bus.publish,
+                session_id=sid,
+                channel=req.channel,
+                allow_antigravity=req.allow_antigravity,
+            )
+        fb = runtime._fallback_sessions.get(sid)
+        if fb is not None:
+            now_iso = datetime.now(UTC).isoformat()
+            runtime._fallback_messages[sid].append({"id": len(runtime._fallback_messages[sid]) + 1, "role": "user", "content": req.message, "metadata": {}, "created_at": now_iso})
+            runtime._fallback_messages[sid].append({
+                "id": len(runtime._fallback_messages[sid]) + 1,
+                "role": "assistant",
+                "content": out.response_text,
+                "metadata": {
+                    "gear": out.gear,
+                    "mode": req.mode,
+                    "ttft_ms": out.ttft_ms,
+                    "timings": out.timings,
+                    "thought_steps": getattr(out, "thought_steps", []),
+                    "sources": getattr(out, "sources", []),
+                },
+                "created_at": now_iso,
+            })
+            fb["message_count"] = len(runtime._fallback_messages[sid])
+            fb["preview"] = out.response_text[:120]
+            fb["updated_at"] = now_iso
+        await _autotitle_and_sync(sid, req.message)
         return {
             "session_id": out.session_id,
             "turn_id": out.turn_id,
             "gear": out.gear,
+            "mode": req.mode,
             "response": out.response_text,
             "ttft_ms": out.ttft_ms,
             "timings": out.timings,
             "tool_history": out.tool_history,
+            "thought_steps": getattr(out, "thought_steps", []),
+            "sources": getattr(out, "sources", []),
         }
 
     @app.post("/v1/approvals/{approval_id}")
@@ -620,6 +877,105 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
         except ValueError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
+    # --- Phase 7 (v6.0.0): Virtual Software Company Roster, 1-on-1 Consult, Solo Task & Directives ---
+
+    @app.get("/v1/company/agents")
+    async def list_company_agents_endpoint() -> dict[str, Any]:
+        return {"agents": await runtime.company.list_agents()}
+
+    @app.get("/v1/company/agents/events")
+    async def list_company_agent_events_endpoint(limit: int = 50) -> dict[str, Any]:
+        return {"events": await runtime.company.list_agent_events(limit=limit)}
+
+    @app.get("/v1/company/agents/{agent_id}")
+    async def get_company_agent_endpoint(agent_id: str) -> dict[str, Any]:
+        ag = await runtime.company.get_agent(agent_id)
+        if ag is None:
+            raise HTTPException(status_code=404, detail=f"Ajan bulunamadi: '{agent_id}'")
+        events = await runtime.company.list_agent_events(agent_id=agent_id, limit=25)
+        directives = await runtime.company.list_directives(scope="agent", target_id=ag["agent_id"])
+        return {"agent": ag, "events": events, "directives": directives}
+
+    @app.patch("/v1/company/agents/{agent_id}")
+    async def patch_company_agent_endpoint(agent_id: str, req: AgentPatchRequest) -> dict[str, Any]:
+        updated = await runtime.company.update_agent_profile(
+            agent_id,
+            custom_directive=req.custom_directive,
+        )
+        if updated is None:
+            raise HTTPException(status_code=404, detail=f"Ajan bulunamadi: '{agent_id}'")
+        return {"agent": updated}
+
+    @app.get("/v1/company/agents/{agent_id}/activity")
+    async def list_single_agent_activity_endpoint(agent_id: str, limit: int = 40) -> dict[str, Any]:
+        ag = await runtime.company.get_agent(agent_id)
+        if ag is None:
+            raise HTTPException(status_code=404, detail=f"Ajan bulunamadi: '{agent_id}'")
+        return {
+            "agent_id": ag["agent_id"],
+            "events": await runtime.company.list_agent_events(agent_id=ag["agent_id"], limit=limit),
+        }
+
+    @app.post("/v1/company/agents/{agent_id}/consult")
+    async def consult_company_agent_endpoint(agent_id: str, req: AgentConsultRequest) -> dict[str, Any]:
+        try:
+            return await runtime.company.consult_agent(
+                agent_id=agent_id,
+                message=req.message,
+                project_slug=req.project_slug,
+                history=req.history,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.post("/v1/company/agents/{agent_id}/solo-task")
+    async def assign_company_agent_solo_task_endpoint(agent_id: str, req: AgentSoloTaskRequest) -> dict[str, Any]:
+        try:
+            return await runtime.company.start_solo_task(
+                agent_id=agent_id,
+                project_slug=req.project_slug,
+                title=req.title,
+                brief=req.brief,
+                target_files=req.target_files,
+                background=req.background,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.get("/v1/company/directives")
+    async def list_company_directives_endpoint(
+        scope: str | None = None,
+        target_id: str | None = None,
+        active_only: bool = False,
+    ) -> dict[str, Any]:
+        return {
+            "directives": await runtime.company.list_directives(
+                scope=scope,
+                target_id=target_id,
+                active_only=active_only,
+            )
+        }
+
+    @app.put("/v1/company/directives")
+    async def upsert_company_directive_endpoint(req: DirectiveUpsertRequest) -> dict[str, Any]:
+        try:
+            d = await runtime.company.upsert_directive(
+                directive_id=req.id,
+                scope=req.scope,
+                target_id=req.target_id,
+                title=req.title,
+                content=req.content,
+                active=req.active,
+            )
+            return {"directive": d}
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.delete("/v1/company/directives/{directive_id}")
+    async def delete_company_directive_endpoint(directive_id: str) -> dict[str, Any]:
+        deleted = await runtime.company.delete_directive(directive_id)
+        return {"directive_id": directive_id, "deleted": deleted}
+
     @app.get("/v1/voice/status")
     async def voice_status() -> dict[str, Any]:
         if runtime.voice is None:
@@ -722,30 +1078,70 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
                     res = ApprovalResolutionPayload(**payload)
                     if not runtime.loop.resolve_approval(res):
                         await runtime.company.resolve_approval(res)
+                elif mtype == "session.bind":
+                    target_sid = str(payload.get("session_id") or "").strip()
+                    if target_sid:
+                        sid = await runtime.hippocampus.ensure_session(target_sid, channel="ws")
+                        await _ensure_fallback_session(sid, channel="ws")
+                        runtime.bus.bind_session(ws, sid)
                 elif mtype == "user.input":
                     prompt_text = str(payload.get("message", "")).strip()
                     if not prompt_text:
                         continue
                     allow_ag = bool(payload.get("allow_antigravity", True))
                     channel = str(payload.get("channel", "cli"))
+                    req_sid = str(payload.get("session_id") or sid).strip() or sid
+                    if req_sid != sid:
+                        req_sid = await runtime.hippocampus.ensure_session(req_sid, channel=channel)
+                        await _ensure_fallback_session(req_sid, channel=channel)
+                        runtime.bus.bind_session(ws, req_sid)
+                    chat_mode = str(payload.get("mode") or "auto")
+                    ws_ctx = payload.get("workspace_context") if isinstance(payload.get("workspace_context"), dict) else None
 
                     async def _run(
                         msg_txt: str = prompt_text,
                         ch: str = channel,
                         allow: bool = allow_ag,
+                        turn_sid: str = req_sid,
+                        mode_arg: str = chat_mode,
+                        ws_ctx_arg: dict[str, Any] | None = ws_ctx,
                     ) -> None:
                         try:
-                            await runtime.loop.run_turn(
+                            out = await runtime.loop.run_turn(
                                 user_message=msg_txt,
                                 emit=runtime.bus.publish,
-                                session_id=sid,
+                                session_id=turn_sid,
                                 channel=ch,
                                 allow_antigravity=allow,
+                                mode=mode_arg,
+                                workspace_context=ws_ctx_arg,
                             )
+                            fb = runtime._fallback_sessions.get(turn_sid)
+                            if fb is not None:
+                                now_iso = datetime.now(UTC).isoformat()
+                                runtime._fallback_messages[turn_sid].append({"id": len(runtime._fallback_messages[turn_sid]) + 1, "role": "user", "content": msg_txt, "metadata": {}, "created_at": now_iso})
+                                runtime._fallback_messages[turn_sid].append({
+                                    "id": len(runtime._fallback_messages[turn_sid]) + 1,
+                                    "role": "assistant",
+                                    "content": out.response_text,
+                                    "metadata": {
+                                        "gear": out.gear,
+                                        "mode": mode_arg,
+                                        "ttft_ms": out.ttft_ms,
+                                        "timings": out.timings,
+                                        "thought_steps": getattr(out, "thought_steps", []),
+                                        "sources": getattr(out, "sources", []),
+                                    },
+                                    "created_at": now_iso,
+                                })
+                                fb["message_count"] = len(runtime._fallback_messages[turn_sid])
+                                fb["preview"] = out.response_text[:120]
+                                fb["updated_at"] = now_iso
+                            await _autotitle_and_sync(turn_sid, msg_txt)
                         except Exception as exc:
                             await runtime.bus.publish(
                                 SynapseEnvelope(
-                                    session_id=sid,
+                                    session_id=turn_sid,
                                     event_type=SynapseEventType.ERROR,
                                     payload={"error": str(exc)},
                                 )
@@ -819,6 +1215,7 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
             await vsession.close()
 
     app.include_router(build_openai_router())
+    app.include_router(build_workspace_router())
 
     hud_dir = Path(__file__).resolve().parent.parent / "hud"
     hud_dir.mkdir(parents=True, exist_ok=True)

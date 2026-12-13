@@ -522,7 +522,27 @@ class NightlyRnDEngine:
             targets = (await self._company.list_projects())[:3]
 
         frictions = await self._list_open_frictions()
-        runs = [await self._process_project(p, frictions, trigger_source) for p in targets]
+        if hasattr(self._company, "record_and_emit_agent_activity"):
+            await self._company.record_and_emit_agent_activity(
+                "nocturne",
+                state="testing",
+                event_type="nightly_scan_started",
+                summary=f"Gece Otonom Ar-Ge taramasi ({len(targets)} proje)",
+                bubble_text="AST bosluk & test taramasi...",
+            )
+        try:
+            runs = [await self._process_project(p, frictions, trigger_source) for p in targets]
+        finally:
+            if hasattr(self._company, "record_and_emit_agent_activity"):
+                await self._company.record_and_emit_agent_activity(
+                    "nocturne",
+                    state="idle",
+                    event_type="nightly_scan_completed",
+                    summary="Gece Ar-Ge dongusu tamamlandi",
+                    bubble_text="Sabah adaylari hazir.",
+                    packet_to="ceo_desk",
+                    stat_increments={"tasks_completed": 1},
+                )
         return {"status": "completed", "reason": "ok", "runs": runs}
 
     async def get_run(self, run_id: str) -> dict[str, Any] | None:

@@ -10,14 +10,27 @@ CREATE TABLE IF NOT EXISTS sessions (
     metadata JSONB NOT NULL DEFAULT '{}'::jsonb
 );
 
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS title TEXT NOT NULL DEFAULT '';
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS pinned BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS archived BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS agent_id TEXT NULL;
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS project_slug TEXT NULL;
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+
+CREATE INDEX IF NOT EXISTS idx_sessions_list
+    ON sessions (archived, pinned DESC, updated_at DESC);
+
 CREATE TABLE IF NOT EXISTS messages (
     id BIGSERIAL PRIMARY KEY,
     session_id UUID NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
     role TEXT NOT NULL CHECK (role IN ('user', 'assistant', 'tool')),
     content TEXT NOT NULL,
     embedding vector(1024),
+    metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS metadata JSONB NOT NULL DEFAULT '{}'::jsonb;
 
 CREATE INDEX IF NOT EXISTS idx_messages_session_created
     ON messages (session_id, created_at DESC);
@@ -185,3 +198,52 @@ CREATE TABLE IF NOT EXISTS nightly_rnd_runs (
 
 CREATE INDEX IF NOT EXISTS idx_nightly_rnd_runs_created
     ON nightly_rnd_runs (created_at DESC);
+
+-- Phase 7 (v6.0.0): Persistent Virtual AI Software Company Roster, Live Events & Directives
+CREATE TABLE IF NOT EXISTS company_agents (
+    agent_id TEXT PRIMARY KEY,
+    callsign TEXT NOT NULL,
+    role_title TEXT NOT NULL,
+    department TEXT NOT NULL,
+    zone TEXT NOT NULL,
+    avatar_color TEXT NOT NULL DEFAULT '#ff1f3d',
+    model_tier TEXT NOT NULL DEFAULT 'qwen3-coder-30b-a3b',
+    system_persona TEXT NOT NULL DEFAULT '',
+    custom_directive TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'idle',
+    current_task TEXT NOT NULL DEFAULT '',
+    stats_json JSONB NOT NULL DEFAULT '{"missions": 0, "tasks_completed": 0, "consultations": 0, "solo_tasks": 0}'::jsonb,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS company_agent_events (
+    id BIGSERIAL PRIMARY KEY,
+    agent_id TEXT NOT NULL REFERENCES company_agents(agent_id) ON DELETE CASCADE,
+    mission_id UUID NULL REFERENCES company_missions(id) ON DELETE SET NULL,
+    event_type TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT 'idle',
+    zone TEXT NOT NULL DEFAULT '',
+    summary TEXT NOT NULL,
+    payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_company_agent_events_agent_created
+    ON company_agent_events (agent_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_company_agent_events_created
+    ON company_agent_events (created_at DESC);
+
+CREATE TABLE IF NOT EXISTS company_directives (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    scope TEXT NOT NULL CHECK (scope IN ('global', 'project', 'agent')),
+    target_id TEXT NOT NULL DEFAULT '',
+    title TEXT NOT NULL,
+    content TEXT NOT NULL,
+    active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_company_directives_scope_target
+    ON company_directives (scope, target_id, active);

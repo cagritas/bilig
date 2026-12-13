@@ -1,6 +1,6 @@
 # J.A.R.V.I.S. — User & Daily Operations Guide
 
-Welcome to the day-to-day operator's manual for **J.A.R.V.I.S.** (`v5.2.1`). Once your server stack is installed (see [`DIY_BUILD_GUIDE.md`](DIY_BUILD_GUIDE.md)), this guide shows how to talk to JARVIS, run the 5-agent local AI Software Company, connect your IDE over MCP, use JARVIS as a drop-in OpenAI API, and monitor the 61 FPS OpenGL HUD.
+Welcome to the day-to-day operator's manual for **J.A.R.V.I.S.** (`v6.0.0`). Once your server stack is installed (see [`DIY_BUILD_GUIDE.md`](DIY_BUILD_GUIDE.md)), this guide shows how to use the Unified AI OS `/studio` (Chat, IDE Workspace, and 60 FPS Virtual Company HQ), sync MacBook projects via `mac_jarvis_sync.sh`, run 5-agent or solo missions, connect your IDE over MCP (`16` tools), use JARVIS as a drop-in OpenAI API, and monitor the 61 FPS OpenGL HUD.
 
 ---
 
@@ -30,21 +30,19 @@ make studio
 
 `mac_jarvis_studio.sh` fetches `/opt/jarvis/.hud_token` securely over SSH, opens `http://<JARVIS_HOST>:8000/studio/?token=<TOKEN>`, persists the token in `localStorage`, and strips it from your browser address bar. If you open `/studio` directly and see a **403 / LAN Zero-Trust Auth** prompt, paste the 64-character hex string from `/opt/jarvis/.hud_token` on the host.
 
-### Walkthrough of the 3 Studio Tabs
+### Walkthrough of the 4 Unified OS Views in `/studio` (PWA — "Add to Dock" supported)
 
-1. **Tab 1 — Software Company (Missions & Projects)**
-   - **Register a Repository:** Click **+ New Project**, provide a short `slug`, local `repo_path`, `default_branch` (`main`), `test_cmd` (`pytest -q`), and `lint_cmd` (`ruff check .`). Click **AST RepoMap** on any registered project to inspect its `<2,000`-token architectural symbol index.
-   - **Launch a 5-Agent Mission:** Select the project, enter a concise title and engineering brief (target behavior + expected unit tests), and click **Launch 5-Agent Mission**.
-   - **Watch the Live Pipeline:** Track `01 Architect -> 02 Coders (2x) -> 03 QA + 1.7B -> 04 Reviewer -> 05 CEO Gate` in real time.
-   - **Inspect & Merge:** When status reaches `awaiting_ceo`, read the **TaskDAG**, **Principal Reviewer Scorecard** (`/100`), and colorized **Unified Diff**, then click **Approve & Merge (`--no-ff`)** or **Reject**.
+1. **Sohbet (Gemini-Style Multi-Session Chat & Deep Research)**
+   - Click **+ Yeni Sohbet**, switch modes (`Auto Router`, `Hızlı 1.7B`, `Derin Araştırma`), search/pin/rename threads, and inspect collapsible reasoning steps & web source citations persisted in PostgreSQL (`Qwen3-1.7B` auto-titles new threads asynchronously).
 
-2. **Tab 2 — Brain Console & Temporal Memory**
-   - Send messages directly to JARVIS Brain (`POST /v1/chat`) while watching real-time thoughts, tool calls, and **Gatekeeper Tier 1/2** approval banners inline.
-   - Query or update your **Temporal Knowledge Graph** (`Recall` searches active + superseded facts; `Remember` stores new rules/preferences and automatically marks contradicting older facts `superseded`).
+2. **IDE Stüdyo (Antigravity-Style Browser Workspace & Mac Sync)**
+   - Import a local folder / clone a Git URL with **+ Proje** (or sync directly from macOS via `./infra/brain_stack/mac_jarvis_sync.sh push ~/path/to/repo slug`), browse the file tree, highlight lines in the editor to attach focused context, run `ruff` / `pytest` inside ephemeral `bwrap --unshare-net` worktrees, ask instant questions, or dispatch isolated coding tasks to a specialist and merge from **Git Diff & Onay**.
 
-3. **Tab 3 — Self-Learning & Nightly R&D**
-   - Monitor **Local Autonomy %**, cumulative `engineering_lessons`, `knowledge_cache` hits, `procedural_playbooks`, and open `friction_logs`.
-   - Click **Run Nightly R&D Scan Now** to run an immediate AST test-gap & lint/test scan across registered projects (`jarvis/nightly-*` branches), inspect generated diffs, and click **Approve & Merge (`--no-ff`)** or **Dismiss**.
+3. **Şirket HQ (60 FPS Virtual Office Game & CEO Command)**
+   - Switch live between **Cyber-Tech HQ** and **Pixel Startup** floorplans. Click any of the 7 specialists (`ATLAS`, `NOVA`, `ORION`, `PULSE`, `SENTINEL`, `VANGUARD`, `NOCTURNE`) at their desks to open the slide-over inspector drawer: view live/past activity logs, hold a 1-on-1 `Consult`, assign an isolated worktree `Solo Task`, or edit their `Custom Directive`. Manage persistent **Global / Project / Agent Directives** and launch full 5-agent DAG missions.
+
+4. **Hafıza (Temporal Memory, Autonomy KPIs & `NOCTURNE` Nightly R&D)**
+   - Monitor **Local Autonomy %**, `engineering_lessons`, query/add facts in the `pgvector` Temporal Knowledge Graph, and trigger or review `NOCTURNE` `jarvis/nightly-*` candidates.
 
 ---
 

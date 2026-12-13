@@ -70,6 +70,54 @@ class TurnOutput:
     ttft_ms: float | None
     timings: dict[str, Any]
     tool_history: list[dict[str, Any]] = field(default_factory=list)
+    thought_steps: list[str] = field(default_factory=list)
+    sources: list[dict[str, str]] = field(default_factory=list)
+
+
+def _format_workspace_context_block(workspace_context: dict[str, Any] | None) -> str:
+    if not isinstance(workspace_context, dict) or not workspace_context:
+        return ""
+    parts: list[str] = []
+    if workspace_context.get("project_slug"):
+        parts.append(f"- Proje: `{workspace_context['project_slug']}`")
+    if workspace_context.get("active_file"):
+        parts.append(f"- Acik Dosya: `{workspace_context['active_file']}`")
+    if workspace_context.get("selection"):
+        parts.append(f"- Secili Kod Parcasi:\n```\n{str(workspace_context['selection'])[:2500]}\n```")
+    if workspace_context.get("file_excerpt"):
+        parts.append(f"- Dosya Icerigi Ozeti:\n```\n{str(workspace_context['file_excerpt'])[:3200]}\n```")
+    if not parts:
+        return ""
+    return "\n\n### Aktif IDE Calisma Alani Baglami\n" + "\n".join(parts)
+
+
+def _extract_sources_from_tools(tool_history: list[dict[str, Any]]) -> list[dict[str, str]]:
+    seen_urls: set[str] = set()
+    sources: list[dict[str, str]] = []
+    for item in tool_history:
+        res = item.get("result")
+        if not isinstance(res, dict):
+            continue
+        candidates: list[Any] = []
+        for key in ("results", "sources", "citations"):
+            val = res.get(key)
+            if isinstance(val, list):
+                candidates.extend(val)
+        for cand in candidates:
+            url = ""
+            title = ""
+            if isinstance(cand, dict):
+                url = str(cand.get("url") or cand.get("link") or "").strip()
+                title = str(cand.get("title") or cand.get("name") or url).strip()
+            elif isinstance(cand, str) and cand.startswith(("http://", "https://")):
+                url = cand.strip()
+                title = url
+            if url.startswith(("http://", "https://")) and url not in seen_urls:
+                seen_urls.add(url)
+                sources.append({"title": title[:120] or url, "url": url})
+                if len(sources) >= 8:
+                    return sources
+    return sources
 
 
 class ExecutiveLoop:
@@ -136,6 +184,8 @@ class ExecutiveLoop:
         session_id: str | None = None,
         channel: str = "cli",
         allow_antigravity: bool = True,
+        mode: str = "auto",
+        workspace_context: dict[str, Any] | None = None,
     ) -> TurnOutput:
         """Execute a complete user turn with streaming speech chunks and Gatekeeper safety."""
         turn_id = uuid4().hex[:10]
@@ -144,7 +194,11 @@ class ExecutiveLoop:
         else:
             session_id = session_id or uuid4().hex
 
+        thought_steps: list[str] = []
+
         async def _emit(event_type: SynapseEventType, payload: dict[str, Any]) -> None:
+            if event_type == SynapseEventType.THOUGHT_STEP and payload.get("text"):
+                thought_steps.append(str(payload["text"]))
             await emit(
                 SynapseEnvelope(
                     session_id=session_id,
@@ -154,17 +208,26 @@ class ExecutiveLoop:
                 )
             )
 
-        await _emit(SynapseEventType.USER_INPUT, {"text": user_message, "channel": channel})
+        await _emit(SynapseEventType.USER_INPUT, {"text": user_message, "channel": channel, "mode": mode})
 
-        decision = self._router.route(
-            user_message,
-            allow_antigravity=allow_antigravity,
-            ai_mode=self._settings.ai_mode,
-        )
+        try:
+            decision = self._router.route(
+                user_message,
+                allow_antigravity=allow_antigravity,
+                ai_mode=self._settings.ai_mode,
+                mode=mode,
+            )
+        except TypeError:
+            decision = self._router.route(
+                user_message,
+                allow_antigravity=allow_antigravity,
+                ai_mode=self._settings.ai_mode,
+            )
         await _emit(
             SynapseEventType.ROUTER_GEAR,
             {
                 "gear": decision.gear,
+                "mode": mode,
                 "reason": decision.reason,
                 "tools": decision.tool_names,
                 "use_fast_model": decision.use_fast_model and (self._fast_llm is not None),
@@ -255,6 +318,12 @@ class ExecutiveLoop:
             knowledge_hits=knowledge_hits,
             playbooks=playbooks,
         )
+        if str(mode).strip().lower() == "deep_research":
+            turn_ctx += (
+                "\n- Derin Arastirma Modu Aktif: Gerekli web/kod aramalarini yap, bulgulari "
+                "basliklar ve maddeler halinde yapilandir ve kaynak baglantilarini belirt."
+            )
+        turn_ctx += _format_workspace_context_block(workspace_context)
         user_turn_msg: dict[str, Any] = {
             "role": "user",
             "content": f"{turn_ctx}\n\n### Cagri'nin mesaji\n{user_message}",
@@ -297,7 +366,7 @@ class ExecutiveLoop:
                         _emit,
                         client=self._fast_llm,
                         model_name=self._settings.fast_llm_model_name,
-                        max_tokens=512,
+                        max_tokens=1024 if str(mode).strip().lower() == "fast" else 512,
                     )
                 except Exception:
                     tool_schemas = self._registry.openai_schemas(decision.tool_names)
@@ -371,6 +440,25 @@ class ExecutiveLoop:
         if len(kv_tail) > 24:
             self._session_kv_history[session_id] = kv_tail[-24:]
 
+        sources = _extract_sources_from_tools(tool_history)
+        compact_tools = [
+            {
+                "step": t.get("step"),
+                "tool": t.get("tool"),
+                "error": bool(isinstance(t.get("result"), dict) and t["result"].get("error")),
+            }
+            for t in tool_history
+        ]
+        msg_metadata = {
+            "gear": decision.gear,
+            "mode": mode,
+            "ttft_ms": first_ttft_ms,
+            "timings": last_timings,
+            "thought_steps": thought_steps,
+            "tool_history": compact_tools,
+            "sources": sources,
+        }
+
         if self._hippocampus and final_text:
             try:
                 await self._hippocampus.append_message(
@@ -378,7 +466,18 @@ class ExecutiveLoop:
                     "assistant",
                     final_text,
                     embed_text=(not decision.skip_memory_embed),
+                    metadata=msg_metadata,
                 )
+            except TypeError:
+                try:
+                    await self._hippocampus.append_message(
+                        session_id,
+                        "assistant",
+                        final_text,
+                        embed_text=(not decision.skip_memory_embed),
+                    )
+                except Exception:
+                    pass
             except Exception:
                 pass
 
@@ -411,9 +510,12 @@ class ExecutiveLoop:
             {
                 "text": final_text,
                 "gear": decision.gear,
+                "mode": mode,
                 "ttft_ms": first_ttft_ms,
                 "timings": last_timings,
                 "tool_count": len(tool_history),
+                "thought_steps": thought_steps,
+                "sources": sources,
             },
         )
 
@@ -425,7 +527,63 @@ class ExecutiveLoop:
             ttft_ms=first_ttft_ms,
             timings=last_timings,
             tool_history=tool_history,
+            thought_steps=thought_steps,
+            sources=sources,
         )
+
+    async def maybe_autotitle_session(
+        self,
+        session_id: str,
+        first_user_message: str,
+        emit: EmitFn | None = None,
+    ) -> str | None:
+        """Generate a short 3-6 word session title using 1.7B if session title is currently empty."""
+        if self._hippocampus and hasattr(self._hippocampus, "get_session"):
+            try:
+                cur = await self._hippocampus.get_session(session_id)
+                if cur and cur.get("title"):
+                    return str(cur["title"])
+            except Exception:
+                pass
+
+        clean_seed = " ".join(first_user_message.strip().split())
+        if not clean_seed:
+            return None
+        fallback_title = clean_seed[:48] + ("..." if len(clean_seed) > 48 else "")
+        title = fallback_title
+        try:
+            raw = await self.compress_text_fast(
+                (
+                    "Asagidaki kullanici sorusu icin 3 ila 5 kelimelik kisa, net bir sohbet basligi uret. "
+                    "Tirnak veya noktalama isareti koyma, yalnizca basligi yaz:\n\n"
+                    f"{clean_seed[:400]}"
+                ),
+                max_tokens=28,
+            )
+            cleaned = raw.splitlines()[0].strip().strip('"\'`*#:-')
+            if 2 <= len(cleaned) <= 72:
+                title = cleaned
+        except Exception:
+            pass
+
+        if self._hippocampus and hasattr(self._hippocampus, "update_session"):
+            try:
+                await self._hippocampus.update_session(session_id, title=title)
+            except Exception:
+                pass
+
+        if emit is not None:
+            try:
+                await emit(
+                    SynapseEnvelope(
+                        session_id=session_id,
+                        event_type=SynapseEventType.SESSION_UPDATED,
+                        payload={"session_id": session_id, "title": title},
+                    )
+                )
+            except Exception:
+                pass
+        return title
 
     async def compress_text_fast(self, prompt: str, max_tokens: int = 512) -> str:
         """Compress noisy logs/diffs using the fast reflex sidecar, falling back to primary LLM."""

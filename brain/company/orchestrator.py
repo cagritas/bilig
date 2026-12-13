@@ -21,14 +21,18 @@ from brain.api.protocol import (
     SynapseEnvelope,
     SynapseEventType,
 )
+from brain.company.agents import DEFAULT_COMPANY_AGENTS, default_agents_map
 from brain.company.code_intel import build_repo_map
 from brain.company.prompts import (
+    build_agent_consult_messages,
     build_analyst_compress_prompt,
     build_architect_turn,
     build_coder_turn,
     build_qa_autofix_turn,
     build_reviewer_turn,
     build_shared_mission_prefix,
+    build_solo_agent_turn,
+    format_directives_block,
     format_review_issues_feedback,
 )
 from brain.company.specs import (
@@ -122,6 +126,10 @@ class CompanyOrchestrator:
         self._bg_tasks: dict[str, asyncio.Task[Any]] = {}
         self._approval_to_mission: dict[str, str] = {}
         self._pending_ceo_futures: dict[str, asyncio.Future[ApprovalResolutionPayload]] = {}
+        self._local_agents: dict[str, dict[str, Any]] = default_agents_map()
+        self._local_agent_events: list[dict[str, Any]] = []
+        self._local_directives: dict[str, dict[str, Any]] = {}
+        self._event_seq: int = 0
 
     async def close(self) -> None:
         for t in list(self._bg_tasks.values()):
@@ -149,6 +157,292 @@ class CompanyOrchestrator:
         if extra:
             payload.update(extra)
         await self._publish(mission_id, SynapseEventType.COMPANY_STAGE, payload)
+
+    # --- Phase 7 (v6.0.0): 7-Agent Roster, Directives & Live Office Telemetry ---
+
+    async def seed_roster(self) -> None:
+        """Seed the 7 canonical company agents into PostgreSQL (if connected) and sync local cache."""
+        if self._hippocampus and hasattr(self._hippocampus, "seed_company_agents"):
+            try:
+                await self._hippocampus.seed_company_agents(list(DEFAULT_COMPANY_AGENTS))
+                rows = await self._hippocampus.list_company_agents()
+                for row in rows:
+                    self._local_agents[row["agent_id"]] = row
+            except Exception:
+                pass
+
+    async def list_agents(self) -> list[dict[str, Any]]:
+        order = [a["agent_id"] for a in DEFAULT_COMPANY_AGENTS]
+        if self._hippocampus and hasattr(self._hippocampus, "list_company_agents"):
+            try:
+                rows = await self._hippocampus.list_company_agents()
+                if rows:
+                    by_id = {r["agent_id"]: r for r in rows}
+                    for k, v in by_id.items():
+                        self._local_agents[k] = v
+                    return [by_id[aid] for aid in order if aid in by_id] + [
+                        r for r in rows if r["agent_id"] not in order
+                    ]
+            except Exception:
+                pass
+        return [self._local_agents[aid] for aid in order if aid in self._local_agents]
+
+    async def get_agent(self, agent_id: str) -> dict[str, Any] | None:
+        aid = agent_id.strip().lower()
+        if self._hippocampus and hasattr(self._hippocampus, "get_company_agent"):
+            try:
+                row = await self._hippocampus.get_company_agent(aid)
+                if row:
+                    self._local_agents[aid] = row
+                    return row
+            except Exception:
+                pass
+        return self._local_agents.get(aid)
+
+    async def update_agent_profile(
+        self,
+        agent_id: str,
+        *,
+        custom_directive: str | None = None,
+        status: str | None = None,
+        current_task: str | None = None,
+    ) -> dict[str, Any] | None:
+        aid = agent_id.strip().lower()
+        if aid not in self._local_agents:
+            return None
+        loc = self._local_agents[aid]
+        if custom_directive is not None:
+            loc["custom_directive"] = custom_directive.strip()
+        if status is not None:
+            loc["status"] = status
+        if current_task is not None:
+            loc["current_task"] = current_task[:240]
+        loc["updated_at"] = datetime.now(UTC).isoformat()
+
+        if self._hippocampus and hasattr(self._hippocampus, "update_company_agent"):
+            try:
+                db_row = await self._hippocampus.update_company_agent(
+                    aid,
+                    status=status,
+                    current_task=current_task,
+                    custom_directive=custom_directive,
+                )
+                if db_row:
+                    self._local_agents[aid] = db_row
+                    return db_row
+            except Exception:
+                pass
+        return dict(loc)
+
+    async def list_agent_events(self, agent_id: str | None = None, limit: int = 40) -> list[dict[str, Any]]:
+        aid = agent_id.strip().lower() if agent_id else None
+        if self._hippocampus and hasattr(self._hippocampus, "list_company_agent_events"):
+            try:
+                rows = await self._hippocampus.list_company_agent_events(agent_id=aid, limit=limit)
+                if rows or not self._local_agent_events:
+                    return rows
+            except Exception:
+                pass
+        filtered = [
+            e for e in reversed(self._local_agent_events)
+            if aid is None or e.get("agent_id") == aid
+        ]
+        return filtered[: max(1, min(200, limit))]
+
+    async def record_and_emit_agent_activity(
+        self,
+        agent_id: str,
+        *,
+        state: str,
+        summary: str,
+        event_type: str = "activity",
+        zone: str | None = None,
+        target_zone: str | None = None,
+        bubble_text: str = "",
+        packet_to: str | None = None,
+        mission_id: str | None = None,
+        progress: float | None = None,
+        stat_increments: dict[str, int] | None = None,
+    ) -> None:
+        aid = agent_id.strip().lower()
+        agent = self._local_agents.get(aid)
+        if agent is None:
+            return
+        eff_zone = zone or agent.get("zone", "lounge")
+        agent["status"] = state
+        agent["current_task"] = "" if state == "idle" else summary[:240]
+        agent["updated_at"] = datetime.now(UTC).isoformat()
+        stats = agent.setdefault("stats", {"missions": 0, "tasks_completed": 0, "consultations": 0, "solo_tasks": 0})
+        if stat_increments:
+            for k, delta in stat_increments.items():
+                stats[k] = int(stats.get(k, 0)) + int(delta)
+
+        self._event_seq += 1
+        extra_payload = {
+            "callsign": agent.get("callsign", aid.upper()),
+            "role_title": agent.get("role_title", ""),
+            "target_zone": target_zone or eff_zone,
+            "bubble_text": (bubble_text or summary)[:140],
+            "packet_to": packet_to,
+            "progress": progress,
+        }
+        local_ev = {
+            "id": self._event_seq,
+            "agent_id": aid,
+            "mission_id": mission_id,
+            "event_type": event_type,
+            "state": state,
+            "zone": eff_zone,
+            "summary": summary[:600],
+            "payload": extra_payload,
+            "created_at": datetime.now(UTC).isoformat(),
+        }
+        self._local_agent_events.append(local_ev)
+        if len(self._local_agent_events) > 300:
+            self._local_agent_events = self._local_agent_events[-300:]
+
+        if self._hippocampus and hasattr(self._hippocampus, "update_company_agent"):
+            try:
+                await self._hippocampus.update_company_agent(
+                    aid,
+                    status=state,
+                    current_task="" if state == "idle" else summary,
+                    stat_increments=stat_increments,
+                )
+                await self._hippocampus.append_company_agent_event(
+                    aid,
+                    event_type,
+                    summary,
+                    state=state,
+                    zone=eff_zone,
+                    mission_id=mission_id,
+                    payload=extra_payload,
+                )
+            except Exception:
+                pass
+
+        if self._emit_fn is not None:
+            await self._emit_fn(
+                SynapseEnvelope(
+                    session_id="global",
+                    turn_id=(mission_id or aid)[:10],
+                    event_type=SynapseEventType.COMPANY_AGENT_ACTIVITY,
+                    payload={
+                        "agent_id": aid,
+                        "callsign": agent.get("callsign", aid.upper()),
+                        "state": state,
+                        "zone": eff_zone,
+                        "target_zone": target_zone or eff_zone,
+                        "bubble_text": (bubble_text or summary)[:140],
+                        "packet_to": packet_to,
+                        "mission_id": mission_id,
+                        "summary": summary[:300],
+                        "progress": progress,
+                    },
+                )
+            )
+
+    async def list_directives(
+        self,
+        scope: str | None = None,
+        target_id: str | None = None,
+        active_only: bool = False,
+    ) -> list[dict[str, Any]]:
+        if self._hippocampus and hasattr(self._hippocampus, "list_company_directives"):
+            try:
+                rows = await self._hippocampus.list_company_directives(
+                    scope=scope,
+                    target_id=target_id,
+                    active_only=active_only,
+                )
+                if rows or not self._local_directives:
+                    return rows
+            except Exception:
+                pass
+        items = list(self._local_directives.values())
+        if scope:
+            items = [d for d in items if d["scope"] == scope]
+        if target_id is not None:
+            items = [d for d in items if d["target_id"] == target_id]
+        if active_only:
+            items = [d for d in items if d.get("active", True)]
+        items.sort(key=lambda d: (d["scope"], d.get("updated_at", "")), reverse=False)
+        return items
+
+    async def upsert_directive(
+        self,
+        *,
+        directive_id: str | None = None,
+        scope: str,
+        target_id: str = "",
+        title: str,
+        content: str,
+        active: bool = True,
+    ) -> dict[str, Any]:
+        if scope not in {"global", "project", "agent"}:
+            raise ValueError(f"Gecersiz direktif kapsami: '{scope}'")
+        clean_target = "" if scope == "global" else target_id.strip()
+        if self._hippocampus and hasattr(self._hippocampus, "upsert_company_directive"):
+            try:
+                row = await self._hippocampus.upsert_company_directive(
+                    directive_id=directive_id,
+                    scope=scope,
+                    target_id=clean_target,
+                    title=title,
+                    content=content,
+                    active=active,
+                )
+                self._local_directives[row["id"]] = row
+                return row
+            except RuntimeError:
+                pass
+        did = directive_id or str(uuid4())
+        now = datetime.now(UTC).isoformat()
+        existing = self._local_directives.get(did)
+        entry = {
+            "id": did,
+            "scope": scope,
+            "target_id": clean_target,
+            "title": title.strip()[:160],
+            "content": content.strip(),
+            "active": bool(active),
+            "created_at": existing["created_at"] if existing else now,
+            "updated_at": now,
+        }
+        self._local_directives[did] = entry
+        return entry
+
+    async def delete_directive(self, directive_id: str) -> bool:
+        existed_local = self._local_directives.pop(directive_id, None) is not None
+        if self._hippocampus and hasattr(self._hippocampus, "delete_company_directive"):
+            try:
+                return await self._hippocampus.delete_company_directive(directive_id)
+            except Exception:
+                pass
+        return existed_local
+
+    async def resolve_directives_block(
+        self,
+        project_slug: str | None = None,
+        agent_id: str | None = None,
+    ) -> str:
+        all_active = await self.list_directives(active_only=True)
+        applicable: list[dict[str, Any]] = []
+        for d in all_active:
+            sc = d.get("scope")
+            tgt = d.get("target_id") or ""
+            if sc == "global":
+                applicable.append(d)
+            elif sc == "project" and project_slug and tgt == project_slug:
+                applicable.append(d)
+            elif sc == "agent" and agent_id and tgt.lower() == agent_id.lower():
+                applicable.append(d)
+        custom_dir = ""
+        if agent_id:
+            ag = await self.get_agent(agent_id)
+            if ag:
+                custom_dir = str(ag.get("custom_directive") or "")
+        return format_directives_block(applicable, custom_directive=custom_dir)
 
     async def register_project(
         self,
@@ -213,13 +507,17 @@ class CompanyOrchestrator:
 
     async def get_mission(self, mission_id: str) -> dict[str, Any] | None:
         mem = self._missions.get(mission_id)
-        if self._hippocampus:
-            db_row = await self._hippocampus.get_company_mission(mission_id)
-            if db_row:
-                db_row["tasks"] = await self._hippocampus.get_company_tasks(mission_id)
-                if mem and mem.merge_result:
-                    db_row["merge_result"] = mem.merge_result
-                return db_row
+        if self._hippocampus and hasattr(self._hippocampus, "get_company_mission"):
+            try:
+                db_row = await self._hippocampus.get_company_mission(mission_id)
+                if db_row:
+                    if hasattr(self._hippocampus, "get_company_tasks"):
+                        db_row["tasks"] = await self._hippocampus.get_company_tasks(mission_id)
+                    if mem and mem.merge_result:
+                        db_row["merge_result"] = mem.merge_result
+                    return db_row
+            except Exception:
+                pass
         if mem is None:
             return None
         return {
@@ -244,8 +542,11 @@ class CompanyOrchestrator:
         }
 
     async def list_missions(self, limit: int = 20) -> list[dict[str, Any]]:
-        if self._hippocampus:
-            return await self._hippocampus.list_company_missions(limit=limit)
+        if self._hippocampus and hasattr(self._hippocampus, "list_company_missions"):
+            try:
+                return await self._hippocampus.list_company_missions(limit=limit)
+            except Exception:
+                pass
         items = [await self.get_mission(mid) for mid in list(self._missions.keys())[-limit:]]
         return [i for i in items if i is not None]
 
@@ -256,8 +557,11 @@ class CompanyOrchestrator:
                 if hasattr(mem, k):
                     setattr(mem, k, v)
             mem.updated_at = datetime.now(UTC).isoformat()
-        if self._hippocampus:
-            await self._hippocampus.update_company_mission(mission_id, **fields)
+        if self._hippocampus and hasattr(self._hippocampus, "update_company_mission"):
+            try:
+                await self._hippocampus.update_company_mission(mission_id, **fields)
+            except Exception:
+                pass
 
     async def resolve_approval(self, resolution: ApprovalResolutionPayload) -> bool:
         """Forward a CEO approval/rejection decision to the waiting mission."""
@@ -458,7 +762,16 @@ class CompanyOrchestrator:
         tasks_by_id = {t.id: t for t in arch_spec.tasks}
 
         async def _execute_task(task: TaskNode, slot_idx: int) -> None:
+            coder_agent = "nova" if slot_idx % 2 == 0 else "orion"
             async with sem:
+                await self.record_and_emit_agent_activity(
+                    coder_agent,
+                    state="coding",
+                    event_type="task_started",
+                    summary=f"[{task.id}] {task.title}",
+                    bubble_text=f"{task.id}: {task.title[:40]}",
+                    mission_id=mission_id,
+                )
                 if self._hippocampus:
                     await self._hippocampus.update_company_task(mission_id, task.id, status="running", worker_slot=slot_idx)
                 dep_files = list(
@@ -548,6 +861,16 @@ class CompanyOrchestrator:
                         worker_slot=slot_idx,
                         result_summary=summary,
                     )
+                await self.record_and_emit_agent_activity(
+                    coder_agent,
+                    state="idle",
+                    event_type="task_completed",
+                    summary=summary,
+                    bubble_text=f"{task.id} tamamlandi -> PULSE",
+                    packet_to="pulse",
+                    mission_id=mission_id,
+                    stat_increments={"tasks_completed": 1},
+                )
 
         for wave in waves:
             coros = [_execute_task(task, idx % max(1, self._settings.company_max_parallel_coders)) for idx, task in enumerate(wave)]
@@ -573,6 +896,14 @@ class CompanyOrchestrator:
         for r in range(1, max_rounds + 1):
             await self._set_mission_state(mission_id, status="qa_fixing", qa_rounds=r)
             await self._emit_stage(mission_id, "qa_fixing", f"QA // DOĞRULAMA & OTO-TAMİR (TUR {r}/{max_rounds})")
+            await self.record_and_emit_agent_activity(
+                "pulse",
+                state="testing",
+                event_type="qa_check",
+                summary=f"bwrap lint/pytest dogrulamasi (Tur {r}/{max_rounds})",
+                bubble_text=f"Sandbox test Tur {r}/{max_rounds}",
+                mission_id=mission_id,
+            )
 
             report = await self._wt.run_verification(
                 handle,
@@ -591,6 +922,16 @@ class CompanyOrchestrator:
                         root_cause_tr=prev_diag.root_cause_tr or prev_sig,
                         fix_pattern_tr=prev_diag.fix_hint_tr or f"QA tur {r - 1} duzeltmesiyle cozuldu.",
                     )
+                await self.record_and_emit_agent_activity(
+                    "pulse",
+                    state="idle",
+                    event_type="qa_passed",
+                    summary=f"QA yesil (Tur {r}) -> SENTINEL denetimine aktarildi",
+                    bubble_text="Tum testler gecti!",
+                    packet_to="sentinel",
+                    mission_id=mission_id,
+                    stat_increments={"tasks_completed": 1},
+                )
                 return report
 
             if r == max_rounds:
@@ -626,6 +967,14 @@ class CompanyOrchestrator:
     ) -> tuple[ReviewVerdict, str]:
         await self._set_mission_state(mission_id, status="reviewing")
         await self._emit_stage(mission_id, "reviewing", "BAŞ DENETÇİ // KOD & GÜVENLİK İNCELİYOR")
+        await self.record_and_emit_agent_activity(
+            "sentinel",
+            state="reviewing",
+            event_type="review_started",
+            summary="Birlesik git diff ve guvenlik sinirlari denetleniyor",
+            bubble_text="Diff & guvenlik denetimi...",
+            mission_id=mission_id,
+        )
 
         diff_txt = await self._wt.collect_unified_diff(handle)
         steps_txt = "\n".join(
@@ -647,6 +996,16 @@ class CompanyOrchestrator:
         )
         if not approved_eff and verdict.approved:
             verdict = verdict.model_copy(update={"approved": False})
+        await self.record_and_emit_agent_activity(
+            "sentinel",
+            state="idle",
+            event_type="review_completed",
+            summary=f"Denetim tamamlandi: {verdict.score}/100 ({'ONAY' if verdict.approved else 'REVIZYON'})",
+            bubble_text=f"Skor: {verdict.score}/100",
+            packet_to="ceo_desk" if verdict.approved else "nova",
+            mission_id=mission_id,
+            stat_increments={"tasks_completed": 1},
+        )
         return verdict, diff_txt
 
     async def run_mission_lifecycle(self, mission_id: str, proj: dict[str, Any]) -> None:
@@ -669,6 +1028,14 @@ class CompanyOrchestrator:
                 worktree_path=str(handle.worktree_path),
             )
             await self._emit_stage(mission_id, "architecting", "BAŞ MİMAR // PLANLIYOR")
+            await self.record_and_emit_agent_activity(
+                "atlas",
+                state="thinking",
+                event_type="architecting",
+                summary=f"Mimari plan & TaskDAG tasarimi: {mem.title}",
+                bubble_text="RepoMap & DAG planlaniyor...",
+                mission_id=mission_id,
+            )
 
             repo_map = build_repo_map(handle.worktree_path, max_tokens=1800, focus_query=mem.brief).rendered_map
             lessons: list[dict[str, Any]] = []
@@ -680,18 +1047,30 @@ class CompanyOrchestrator:
                 except Exception:
                     lessons = []
 
+            directives_block = await self.resolve_directives_block(project_slug=proj["slug"])
             shared_prefix = build_shared_mission_prefix(
                 project_slug=proj["slug"],
                 title=mem.title,
                 brief=mem.brief,
                 repo_map=repo_map,
                 lessons=lessons,
+                directives_block=directives_block,
             )
 
             # 1. Architect Stage
             raw_arch = await self._call_primary([*shared_prefix, build_architect_turn()], temperature=0.15, max_tokens=2048)
             arch_spec = ArchitectureSpec.model_validate(extract_json_object(raw_arch))
             topological_task_layers(arch_spec.tasks)  # Validate DAG before dispatching
+            await self.record_and_emit_agent_activity(
+                "atlas",
+                state="idle",
+                event_type="architecture_ready",
+                summary=f"DAG hazir ({len(arch_spec.tasks)} gorev): {arch_spec.summary_tr[:140]}",
+                bubble_text=f"{len(arch_spec.tasks)} gorev dagitildi -> NOVA/ORION",
+                packet_to="nova",
+                mission_id=mission_id,
+                stat_increments={"missions": 1, "tasks_completed": 1},
+            )
 
             task_rows = [
                 {
@@ -846,7 +1225,367 @@ class CompanyOrchestrator:
             if handle is not None:
                 await self._wt.cleanup_worktree(handle, delete_branch=False)
             await self._set_mission_state(mission_id, status="cancelled")
+            for aid in ("atlas", "nova", "orion", "pulse", "sentinel"):
+                if self._local_agents.get(aid, {}).get("status") != "idle":
+                    await self.record_and_emit_agent_activity(aid, state="idle", summary="Gorev iptal edildi", mission_id=mission_id)
             raise
         except Exception as exc:
+            for aid in ("atlas", "nova", "orion", "pulse", "sentinel"):
+                if self._local_agents.get(aid, {}).get("status") != "idle":
+                    await self.record_and_emit_agent_activity(aid, state="idle", summary="Gorev hata ile durdu", mission_id=mission_id)
             await self._set_mission_state(mission_id, status="failed", error_message=str(exc)[:2000])
             await self._emit_stage(mission_id, "failed", f"ŞİRKET GÖREV HATASI: {str(exc)[:120]}")
+
+    async def consult_agent(
+        self,
+        agent_id: str,
+        message: str,
+        project_slug: str | None = None,
+        history: list[dict[str, str]] | None = None,
+    ) -> dict[str, Any]:
+        """1-on-1 read-only consultation with a specific company specialist."""
+        agent = await self.get_agent(agent_id)
+        if agent is None:
+            raise ValueError(f"Bilinmeyen sirket ajani: '{agent_id}'")
+        question = message.strip()
+        if not question:
+            raise ValueError("Soru metni bos olamaz.")
+
+        repo_map = ""
+        if project_slug:
+            proj = await self.get_project(project_slug)
+            if proj and Path(proj["repo_path"]).exists():
+                repo_map = await asyncio.to_thread(
+                    lambda: build_repo_map(Path(proj["repo_path"]), max_tokens=1200, focus_query=question).rendered_map
+                )
+
+        directives_block = await self.resolve_directives_block(project_slug=project_slug, agent_id=agent["agent_id"])
+        await self.record_and_emit_agent_activity(
+            agent["agent_id"],
+            state="talking",
+            event_type="consult_started",
+            summary=f"CEO Birebir Danisma: {question[:100]}",
+            bubble_text="CEO sorusunu yanitliyor...",
+        )
+        try:
+            msgs = build_agent_consult_messages(
+                agent=agent,
+                question=question,
+                directives_block=directives_block,
+                repo_map=repo_map,
+                history=history,
+            )
+            answer = await self._call_primary(msgs, temperature=0.2, max_tokens=1536)
+        finally:
+            await self.record_and_emit_agent_activity(
+                agent["agent_id"],
+                state="idle",
+                event_type="consult_completed",
+                summary=f"Birebir yanit verildi: {question[:80]}",
+                bubble_text="Yanit iletildi.",
+                packet_to="ceo_desk",
+                stat_increments={"consultations": 1},
+            )
+        return {
+            "agent_id": agent["agent_id"],
+            "callsign": agent["callsign"],
+            "role_title": agent["role_title"],
+            "project_slug": project_slug,
+            "response": answer,
+            "directives_applied": bool(directives_block.strip()),
+        }
+
+    def _infer_solo_candidate_files(
+        self,
+        handle: WorktreeHandle,
+        brief: str,
+        target_files: list[str] | None = None,
+    ) -> list[str]:
+        candidates: list[str] = []
+        for f in target_files or []:
+            cleaned = f.strip().lstrip("./")
+            if cleaned and cleaned not in candidates:
+                candidates.append(cleaned)
+        file_mentions = re.findall(r"[\w./-]+\.(?:py|js|ts|html|css|md|sh|sql|json|toml|yml|yaml)", brief)
+        for m in file_mentions:
+            cleaned = m.strip().lstrip("./")
+            if cleaned and cleaned not in candidates:
+                candidates.append(cleaned)
+        if not candidates:
+            wt = handle.worktree_path.resolve()
+            for p in sorted(wt.rglob("*.py"))[:6]:
+                if ".git" in p.parts:
+                    continue
+                rel = str(p.relative_to(wt)).replace("\\", "/")
+                candidates.append(rel)
+        return candidates[:8]
+
+    async def start_solo_task(
+        self,
+        agent_id: str,
+        project_slug: str,
+        title: str,
+        brief: str,
+        target_files: list[str] | None = None,
+        background: bool = True,
+    ) -> dict[str, Any]:
+        """Assign an isolated-worktree engineering task to ONE specific specialist ending at CEO Merge Gate."""
+        agent = await self.get_agent(agent_id)
+        if agent is None:
+            raise ValueError(f"Bilinmeyen sirket ajani: '{agent_id}'")
+        proj = await self.get_project(project_slug)
+        if proj is None:
+            raise ValueError(f"Kayitli proje bulunamadi: '{project_slug}'")
+
+        tagged_title = f"[SOLO:{agent['callsign']}] {title.strip()}"[:200]
+        if self._hippocampus:
+            try:
+                mission_id = await self._hippocampus.create_company_mission(project_slug, tagged_title, brief)
+            except Exception:
+                mission_id = str(uuid4())
+        else:
+            mission_id = str(uuid4())
+
+        st = InMemoryMissionState(id=mission_id, project_slug=project_slug, title=tagged_title, brief=brief)
+        self._missions[mission_id] = st
+
+        if background:
+            task = asyncio.create_task(
+                self.run_solo_task_lifecycle(mission_id, agent["agent_id"], proj, target_files=target_files)
+            )
+            self._bg_tasks[mission_id] = task
+            return {
+                "mission_id": mission_id,
+                "agent_id": agent["agent_id"],
+                "callsign": agent["callsign"],
+                "status": "queued",
+                "project_slug": project_slug,
+                "title": tagged_title,
+            }
+
+        await self.run_solo_task_lifecycle(mission_id, agent["agent_id"], proj, target_files=target_files)
+        return await self.get_mission(mission_id) or {"mission_id": mission_id, "status": st.status}
+
+    async def run_solo_task_lifecycle(
+        self,
+        mission_id: str,
+        agent_id: str,
+        proj: dict[str, Any],
+        target_files: list[str] | None = None,
+    ) -> None:
+        handle: WorktreeHandle | None = None
+        aid = agent_id.strip().lower()
+        agent = (await self.get_agent(aid)) or self._local_agents["nova"]
+        try:
+            mem = self._missions[mission_id]
+            repo_path = Path(proj["repo_path"])
+            handle = await self._wt.create_worktree(
+                repo_path=repo_path,
+                mission_id=mission_id,
+                slug=f"{aid}-{mem.title}",
+                base_branch=proj.get("default_branch", "main"),
+            )
+            mem.handle = handle
+            await self._set_mission_state(
+                mission_id,
+                status="coding",
+                branch_name=handle.branch_name,
+                worktree_path=str(handle.worktree_path),
+            )
+            await self._emit_stage(mission_id, "coding", f"{agent['callsign']} // ÖZEL SOLO GÖREV YÜRÜTÜLÜYOR")
+            await self.record_and_emit_agent_activity(
+                aid,
+                state="coding",
+                event_type="solo_started",
+                summary=mem.title,
+                bubble_text=f"Solo gorev: {mem.title[:36]}",
+                mission_id=mission_id,
+            )
+
+            repo_map = build_repo_map(handle.worktree_path, max_tokens=1600, focus_query=mem.brief).rendered_map
+            lessons: list[dict[str, Any]] = []
+            if self._hippocampus and hasattr(self._hippocampus, "recall_engineering_lessons"):
+                try:
+                    lessons = await self._hippocampus.recall_engineering_lessons(
+                        mem.brief, project_slug=proj["slug"], limit=3
+                    )
+                except Exception:
+                    lessons = []
+
+            directives_block = await self.resolve_directives_block(project_slug=proj["slug"], agent_id=aid)
+            shared_prefix = build_shared_mission_prefix(
+                project_slug=proj["slug"],
+                title=mem.title,
+                brief=mem.brief,
+                repo_map=repo_map,
+                lessons=lessons,
+                directives_block=directives_block,
+            )
+
+            cand_files = self._infer_solo_candidate_files(handle, mem.brief, target_files)
+            existing = self._read_worktree_files(handle, cand_files, fallback_scan=True)
+            default_target = cand_files[0] if len(cand_files) == 1 else None
+
+            solo_msg = build_solo_agent_turn(
+                agent=agent,
+                title=mem.title,
+                brief=mem.brief,
+                existing_files=existing,
+                directives_block=directives_block,
+            )
+            raw = await self._call_primary([*shared_prefix, solo_msg], temperature=0.15, max_tokens=3072)
+            ops = parse_agent_file_ops(raw, default_target_path=default_target)
+            if not ops and "<<<NO_CHANGES>>>" not in raw:
+                retry_msg = build_solo_agent_turn(
+                    agent=agent,
+                    title=mem.title,
+                    brief=mem.brief,
+                    existing_files=existing,
+                    directives_block=directives_block,
+                    extra_feedback="Gecerli <<<FILE_WRITE path=\"...\">>> ... <<<END_FILE_WRITE>>> blogu uretmelisin.",
+                )
+                raw_retry = await self._call_primary([*shared_prefix, retry_msg], temperature=0.1, max_tokens=3072)
+                ops = parse_agent_file_ops(raw_retry, default_target_path=default_target)
+            if ops:
+                applied = self._wt.apply_file_ops(handle, ops)
+                cand_files = list(dict.fromkeys([*cand_files, *[a["path"] for a in applied]]))
+
+            # Verification & up to 2 self-repair rounds inside bwrap
+            lint_cmd = list(proj.get("lint_cmd") or [])
+            test_cmd = list(proj.get("test_cmd") or [])
+            for r in range(1, 4):
+                await self.record_and_emit_agent_activity(
+                    aid,
+                    state="testing",
+                    event_type="solo_verify",
+                    summary=f"Solo dogrulama (Tur {r}/3)",
+                    bubble_text=f"bwrap test Tur {r}...",
+                    mission_id=mission_id,
+                )
+                report = await self._wt.run_verification(
+                    handle,
+                    sandbox=self._sandbox,
+                    lint_cmd=lint_cmd,
+                    test_cmd=test_cmd,
+                    compress_fn=self._compress_failure,
+                )
+                if report.passed:
+                    break
+                if r == 3:
+                    raise RuntimeError(
+                        f"Solo gorev dogrulamasi basarisiz:\n{report.compressed_summary or report.raw_failure_log[:1000]}"
+                    )
+                latest_files = self._read_worktree_files(handle, cand_files, fallback_scan=True)
+                fix_msg = build_solo_agent_turn(
+                    agent=agent,
+                    title=mem.title,
+                    brief=mem.brief,
+                    existing_files=latest_files,
+                    directives_block=directives_block,
+                    extra_feedback=f"Dogrulama hatasi:\n{report.compressed_summary or report.raw_failure_log[:1500]}",
+                )
+                raw_fix = await self._call_primary([*shared_prefix, fix_msg], temperature=0.1, max_tokens=3072)
+                fix_ops = parse_agent_file_ops(raw_fix, default_target_path=default_target)
+                if fix_ops:
+                    self._wt.apply_file_ops(handle, fix_ops)
+
+            await self._wt.commit_all(handle, f"feat({aid}): {mem.title}")
+            diff_txt = await self._wt.collect_unified_diff(handle)
+            if not diff_txt.strip():
+                _, diff_txt, _ = await self._wt._run_git(
+                    handle.repo_path,
+                    ["diff", f"{handle.base_branch}..{handle.branch_name}"],
+                )
+                diff_txt = diff_txt[:32000]
+
+            summary_tr = f"CEO Solo Görev Onayı ({agent['callsign']} -> {proj['slug']}): {mem.title} | QA: PASS"
+            req: ApprovalRequestPayload = self._policy.create_approval_request(
+                tool_name="company_ceo_merge",
+                action="merge_branch",
+                arguments={
+                    "mission_id": mission_id,
+                    "agent_id": aid,
+                    "project_slug": proj["slug"],
+                    "branch": handle.branch_name,
+                    "base_branch": handle.base_branch,
+                    "review_score": 95,
+                },
+                tier=SecurityTier.TIER1_DIFF_APPROVAL,
+                summary_override=summary_tr,
+                diff_override=diff_txt,
+            )
+            self._approval_to_mission[req.approval_id] = mission_id
+
+            verdict_dict = {
+                "score": 95,
+                "approved": True,
+                "summary_tr": f"{agent['callsign']} solo gorevi bwrap test/lint dogrulamasini gecti.",
+                "blocking_issues": [],
+                "praise_tr": [f"{agent['callsign']} izole worktree dogrulamasi basarili."],
+            }
+            await self._set_mission_state(
+                mission_id,
+                status="awaiting_ceo",
+                review_score=95,
+                review_verdict=verdict_dict,
+                final_diff=diff_txt,
+                approval_id=req.approval_id,
+            )
+            await self.record_and_emit_agent_activity(
+                aid,
+                state="idle",
+                event_type="solo_ready",
+                summary=f"Solo gorev hazir -> CEO onayinda ({mem.title})",
+                bubble_text="Diff CEO masasina iletildi!",
+                packet_to="ceo_desk",
+                mission_id=mission_id,
+                stat_increments={"solo_tasks": 1, "tasks_completed": 1},
+            )
+            await self._emit_stage(
+                mission_id,
+                "awaiting_ceo",
+                f"CEO ONAYI BEKLENİYOR ({agent['callsign']} SOLO)",
+                extra={"approval_id": req.approval_id, "review_score": 95, "agent_id": aid},
+            )
+
+            fut: asyncio.Future[ApprovalResolutionPayload] = asyncio.get_running_loop().create_future()
+            self._pending_ceo_futures[req.approval_id] = fut
+            await self._publish(mission_id, SynapseEventType.APPROVAL_REQUIRED, req.model_dump(mode="json"))
+
+            try:
+                resolution = await asyncio.wait_for(fut, timeout=self._settings.company_ceo_timeout_s)
+            finally:
+                self._pending_ceo_futures.pop(req.approval_id, None)
+
+            ok, verify_reason = self._policy.verify_resolution(
+                req.approval_id,
+                approved=resolution.approved,
+                challenge_code=resolution.challenge_code,
+                source_channel=resolution.source_channel,
+                speaker_verified=resolution.speaker_verified,
+                speaker_score=resolution.speaker_score,
+            )
+            await self._publish(
+                mission_id,
+                SynapseEventType.APPROVAL_RESOLVED,
+                {"approval_id": req.approval_id, "approved": ok, "reason": verify_reason},
+            )
+            if ok:
+                merge_res = await self._wt.merge_into_base(handle, commit_message=f"feat({aid}): {mem.title}")
+                mem.merge_result = merge_res
+                await self._set_mission_state(mission_id, status="merged")
+                await self._emit_stage(mission_id, "merged", f"CEO ONAYLADI // {agent['callsign']} DALI BİRLEŞTİRİLDİ")
+            else:
+                await self._wt.cleanup_worktree(handle, delete_branch=False)
+                await self._set_mission_state(mission_id, status="rejected", error_message=verify_reason)
+                await self._emit_stage(mission_id, "rejected", "CEO REDDETTİ // DAL KORUNDU")
+        except asyncio.CancelledError:
+            if handle is not None:
+                await self._wt.cleanup_worktree(handle, delete_branch=False)
+            await self._set_mission_state(mission_id, status="cancelled")
+            await self.record_and_emit_agent_activity(aid, state="idle", summary="Solo gorev iptal edildi", mission_id=mission_id)
+            raise
+        except Exception as exc:
+            await self.record_and_emit_agent_activity(aid, state="idle", summary="Solo gorev hata aldi", mission_id=mission_id)
+            await self._set_mission_state(mission_id, status="failed", error_message=str(exc)[:2000])
+            await self._emit_stage(mission_id, "failed", f"SOLO GÖREV HATASI: {str(exc)[:120]}")

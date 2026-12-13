@@ -17,12 +17,34 @@ _COMPANY_SYSTEM_CONSTITUTION = (
 )
 
 
+def format_directives_block(
+    directives: list[dict[str, Any]] | None = None,
+    custom_directive: str = "",
+) -> str:
+    """Format active CEO directives across global/project/agent scopes cleanly."""
+    lines: list[str] = []
+    for d in directives or []:
+        if not d.get("active", True):
+            continue
+        scope = str(d.get("scope") or "global").upper()
+        title = str(d.get("title") or "Direktif").strip()
+        content = str(d.get("content") or "").strip()
+        if content:
+            lines.append(f"- [{scope}] {title}: {content}")
+    if custom_directive and custom_directive.strip():
+        lines.append(f"- [AJAN OZEL DIREKTIFI] {custom_directive.strip()}")
+    if not lines:
+        return ""
+    return "\n### Aktif CEO & Sirket Direktifleri (Zorunlu Kurallar)\n" + "\n".join(lines)
+
+
 def build_shared_mission_prefix(
     project_slug: str,
     title: str,
     brief: str,
     repo_map: str,
     lessons: list[dict[str, Any]],
+    directives_block: str = "",
 ) -> list[dict[str, str]]:
     """Build identical leading messages so llama-server reuses KV-cache across all company roles."""
     lessons_block = ""
@@ -33,11 +55,14 @@ def build_shared_mission_prefix(
         ]
         lessons_block = "\n### Gecmis Muhendislik Dersleri\n" + "\n".join(lines)
 
+    directives_part = f"\n{directives_block.strip()}" if directives_block and directives_block.strip() else ""
+
     shared_ctx = (
         f"### Proje: {project_slug}\n"
         f"### Gorev Basligi: {title}\n"
         f"### Gorev Brifingi\n{brief}\n\n"
         f"### Depo Yapisal Haritasi (AST RepoMap)\n{repo_map.strip()}"
+        f"{directives_part}"
         f"{lessons_block}"
     )
     return [
@@ -45,7 +70,7 @@ def build_shared_mission_prefix(
         {"role": "user", "content": shared_ctx},
         {
             "role": "assistant",
-            "content": "Ortak proje baglami, AST haritasi ve muhendislik dersleri hafizaya alindi. Rol talimatini bekliyorum.",
+            "content": "Ortak proje baglami, CEO direktifleri, AST haritasi ve muhendislik dersleri hafizaya alindi. Rol talimatini bekliyorum.",
         },
     ]
 
@@ -240,3 +265,81 @@ def format_review_issues_feedback(issues: list[ReviewIssue], summary_tr: str) ->
 def sanitize_json_field(val: Any) -> str:
     """Compact string helper for SQL JSON storage."""
     return json.dumps(val, ensure_ascii=False)
+
+
+def build_agent_consult_messages(
+    agent: dict[str, Any],
+    question: str,
+    directives_block: str = "",
+    repo_map: str = "",
+    history: list[dict[str, str]] | None = None,
+) -> list[dict[str, str]]:
+    """Build prompt messages for 1-on-1 CEO <-> Specialist consultation (read-only)."""
+    sys_parts = [
+        _COMPANY_SYSTEM_CONSTITUTION,
+        "",
+        f"### Kimligin: {agent.get('callsign', agent.get('agent_id', 'AGENT'))} — {agent.get('role_title', 'Specialist')}",
+        f"Departman: {agent.get('department', '')}",
+        str(agent.get("system_persona") or ""),
+    ]
+    if directives_block.strip():
+        sys_parts.append(directives_block.strip())
+    sys_parts.append(
+        "Su an CEO (Cagri) ile birebir teknik danisma modundasin. "
+        "Net, somut, proje/dosya gerceklerine dayali ve Turkce yanit ver. Hayali dosya veya test sonucu uydurma."
+    )
+    msgs: list[dict[str, str]] = [{"role": "system", "content": "\n".join(sys_parts)}]
+    for item in (history or [])[-8:]:
+        role = item.get("role")
+        content = str(item.get("content") or "").strip()
+        if role in {"user", "assistant"} and content:
+            msgs.append({"role": role, "content": content})
+    ctx = f"### Ilgili Proje AST Haritasi\n{repo_map[:6000]}\n\n" if repo_map else ""
+    msgs.append({"role": "user", "content": f"{ctx}### CEO Sorusu / Talebi\n{question}"})
+    return msgs
+
+
+def build_solo_agent_turn(
+    agent: dict[str, Any],
+    title: str,
+    brief: str,
+    existing_files: dict[str, str],
+    directives_block: str = "",
+    extra_feedback: str = "",
+) -> dict[str, str]:
+    """Prompt a single specialist agent to implement a focused solo task inside a worktree."""
+    files_ctx_parts: list[str] = []
+    for rel_path, txt in existing_files.items():
+        if txt:
+            files_ctx_parts.append(f"--- MEVCUT DOSYA: {rel_path} ---\n{txt}\n--- SON: {rel_path} ---")
+        else:
+            files_ctx_parts.append(f"--- HEDEF DOSYA: {rel_path} (henuz mevcut degil, olusturabilirsin) ---")
+    files_ctx = "\n\n".join(files_ctx_parts) if files_ctx_parts else "(Mevcut dosya icerigi belirtilmedi)"
+    fb_block = f"\n\n### QA / Duzeltme Geri Bildirimi\n{extra_feedback}" if extra_feedback else ""
+    dir_block = f"\n{directives_block.strip()}\n" if directives_block.strip() else ""
+
+    content = f"""[ROL: {agent.get('callsign', 'UZMAN')} — {agent.get('role_title', 'Muhendis')}]
+{agent.get('system_persona', '')}
+{dir_block}
+CEO TARAFINDAN SANA VERILEN TEKIL GOREV: {title}
+Detayli Talimat:
+{brief}
+
+{files_ctx}{fb_block}
+
+CIKTI FORMATI:
+Degisiklik yapmak istedigin her dosya icin yalnizca <<<FILE_WRITE path="...">>> veya <<<FILE_EDIT path="...">>> blogu uret:
+1) <<<FILE_WRITE path="goreceli/yol.py">>>
+...dosyanin TAM icerigi...
+<<<END_FILE_WRITE>>>
+2) <<<FILE_EDIT path="goreceli/yol.py">>>
+<<<SEARCH>>>
+...mevcut kod...
+<<<REPLACE>>>
+...yeni kod...
+<<<END_FILE_EDIT>>>
+3) Degisiklik gerekmiyorsa: <<<NO_CHANGES>>>
+
+Kurallar:
+- `ruff` temizligine uy, eksik test birakma ve blok disinda aciklama yazma."""
+    return {"role": "user", "content": content}

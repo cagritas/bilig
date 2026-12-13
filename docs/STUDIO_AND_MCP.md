@@ -1,10 +1,11 @@
-# JARVIS Studio, IDE MCP Bridge & OpenAI Gateway (`v5.1.0`)
+# JARVIS Studio Unified AI OS, IDE MCP Bridge & OpenAI Gateway (`v6.0.0`)
 
-`v5.1.0` adds three daily-use interfaces on top of the local Dual-LLM Brain and 5-agent DevCompany orchestrator:
+`v6.0.0` upgrades `/studio` into a zero-build Unified AI OS PWA and adds direct Virtual Software Company controls across 4 interfaces:
 
-1. **`/studio` Web Mission Control** — Browser dashboard with 3 tabs: **Software Company** (missions, AST RepoMaps, diffs, 1-click CEO merge), **Brain Console & Memory** (`pgvector` recall/remember), and **Self-Learning & Nightly R&D** (`local_autonomy_pct` KPIs, `engineering_lessons`, `friction_logs`, and `jarvis/nightly-*` candidate diff review).
-2. **MacBook / Workstation `stdio` MCP Server (`jarvis-mcp`)** — Exposes 12 JARVIS Brain, DevCompany, AST RepoMap, Memory, and Nightly R&D tools directly inside AI coding IDEs (Antigravity, Cursor, Claude Code, VS Code).
-3. **OpenAI-Compatible Local Gateway (`/v1/models`, `/v1/chat/completions`, `/v1/embeddings`)** — Standard REST & SSE endpoints serving local `Qwen3-Coder-30B-A3B`, `Qwen3-1.7B`, `jarvis-agent` (RAG + tools), and `bge-m3` embeddings behind JARVIS's LAN Zero-Trust guard.
+1. **`/studio` Unified AI OS PWA** — Full-screen 4-view browser OS (**Sohbet** multi-session Gemini-style threads + `1.7B` auto-titling, **IDE Stüdyo** file tree + tabbed code/diff + `bwrap` terminal, **Şirket HQ** 60 FPS Cyber-Tech/Pixel Virtual Office Game with 1-on-1 `Consult` / `Solo Task` / Directives drawer, and **Hafıza** `pgvector` + `NOCTURNE` Nightly R&D).
+2. **MacBook / Workstation `stdio` MCP Server (`jarvis-mcp`)** — Exposes **16** tools & **5** resources covering Brain Q&A, multi-agent DevCompany, 7-agent roster consult/solo-task, CEO directives, RepoMaps, Memory, and Nightly R&D inside AI coding IDEs.
+3. **OpenAI-Compatible Local Gateway (`/v1/models`, `/v1/chat/completions`, `/v1/embeddings`)** — Standard REST & SSE endpoints serving local `Qwen3-Coder-30B-A3B`, `Qwen3-1.7B`, `jarvis-agent`, and `bge-m3`.
+4. **MacBook Bidirectional Project Sync (`mac_jarvis_sync.sh`)** — Pushes local Mac folders via `rsync` + SSH to `/opt/jarvis/workspaces/projects/<slug>` and registers them directly into `/studio` IDE & DevCompany.
 
 > Looking for end-to-end daily prompts, CLI examples, OpenAI Python SDK snippets, voice activation, and HUD color legends? See **[`USER_GUIDE.md`](USER_GUIDE.md)**.
 
@@ -43,7 +44,7 @@ The helper automatically reads `/opt/jarvis/.hud_token` over SSH and opens `http
 }
 ```
 
-### Exposed MCP Tools (12) & Resources (4)
+### Exposed MCP Tools (16) & Resources (5)
 
 | Tool / Resource | Purpose |
 |---|---|
@@ -55,11 +56,15 @@ The helper automatically reads `/opt/jarvis/.hud_token` over SSH and opens `http
 | `company_start_mission` | Launch an async 5-agent mission (`Architect -> 2x Coders -> QA -> Reviewer`) |
 | `company_get_mission` | Poll mission status, TaskDAG, Reviewer verdict, and unified diff |
 | `company_approve_mission` | Approve (`--no-ff` merge) or reject a mission at the CEO Merge Gate |
+| `company_list_agents` | List the 7 virtual office specialists, live status, zone, and custom directives |
+| `company_consult_agent` | 1-on-1 read-only consultation with a chosen specialist (`atlas`, `nova`, `sentinel`, etc.) |
+| `company_assign_solo_task` | Assign an isolated `git worktree` task to one specialist ending at the CEO Merge Gate |
+| `company_manage_directives` | List, upsert, or delete persistent CEO directives (`global`, `project`, `agent`) |
 | `memory_graph` | Semantic `recall` or bi-temporal `remember` on `pgvector` HNSW |
 | `company_autonomy_analytics` | Inspect `local_autonomy_pct`, `engineering_lessons`, cache, and frictions |
 | `company_run_nightly_rnd` | Run an AST gap / lint / test Nightly R&D scan across registered projects |
 | `company_review_nightly` | List Nightly R&D candidates or approve (`--no-ff`) / dismiss a `run_id` |
-| `jarvis://health` · `jarvis://company/projects` · `jarvis://company/missions` · `jarvis://company/autonomy` | Read-only MCP JSON resources |
+| `jarvis://health` · `jarvis://company/projects` · `jarvis://company/missions` · `jarvis://company/autonomy` · `jarvis://company/agents` | Read-only MCP JSON resources |
 
 ---
 

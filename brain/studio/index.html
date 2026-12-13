@@ -1,408 +1,366 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="tr">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>J.A.R.V.I.S. // Studio Mission Control</title>
+  <meta name="theme-color" content="#ff1f3d" />
+  <title>JARVIS STUDIO MISSION CONTROL — Unified AI OS</title>
+  <link rel="manifest" href="/studio/manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="/studio/icon.svg" />
   <link rel="stylesheet" href="/studio/style.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand-group">
-      <span class="pulse-dot" id="ws-dot"></span>
-      <div>
-        <div class="brand-title">J.A.R.V.I.S. <span class="slash">//</span> STUDIO MISSION CONTROL</div>
-        <div class="brand-sub">
-          <span id="meta-version">v--</span>
-          <span class="sep">·</span>
-          <span id="meta-mode">--</span>
-          <span class="sep">·</span>
-          <span id="ws-status-label">WS: CONNECTING</span>
-        </div>
+  <div class="os-shell">
+    <!-- Top Status Bar -->
+    <header class="top-bar">
+      <div class="brand-cluster">
+        <span class="reactor-dot"></span>
+        <span class="brand-title">J.A.R.V.I.S. // STUDIO MISSION CONTROL</span>
       </div>
-    </div>
-
-    <div class="telemetry-strip" id="telemetry-strip">
-      <div class="tele-chip"><span class="tele-k">CPU</span><span class="tele-v" id="tele-cpu">--°C</span></div>
-      <div class="tele-chip"><span class="tele-k">iGPU</span><span class="tele-v" id="tele-igpu">--°C</span></div>
-      <div class="tele-chip"><span class="tele-k">GTT</span><span class="tele-v" id="tele-gtt">-- GiB</span></div>
-      <div class="tele-chip"><span class="tele-k">RAM FREE</span><span class="tele-v" id="tele-ram">-- GiB</span></div>
-      <div class="tele-chip"><span class="tele-k">HUD</span><span class="tele-v" id="tele-hud">--</span></div>
-    </div>
-
-    <div class="header-actions">
-      <button class="btn btn-ghost" id="btn-hud-wake" title="Wake HUD Screen">Wake HUD</button>
-      <button class="btn btn-ghost" id="btn-hud-standby" title="Standby HUD">Standby</button>
-      <button class="btn btn-outline" id="btn-open-token">Token Auth</button>
-    </div>
-  </header>
-
-  <nav class="tabbar">
-    <button class="tab-btn active" data-tab="company">Software Company (Missions &amp; Projects)</button>
-    <button class="tab-btn" data-tab="brain">Brain Console &amp; Temporal Memory</button>
-    <button class="tab-btn" data-tab="growth">Self-Learning &amp; Nightly R&amp;D</button>
-    <div class="nav-right" id="live-stage-banner">
-      <span class="stage-pill" id="live-stage-text">Idle — Ready for Mission</span>
-    </div>
-  </nav>
-
-  <!-- TAB 1: SOFTWARE COMPANY -->
-  <main id="tab-company" class="studio-grid">
-    <!-- LEFT PANE: PROJECTS & MISSION LAUNCHER -->
-    <section class="pane pane-left">
-      <div class="pane-header">
-        <h2>Projects</h2>
-        <button class="btn btn-sm btn-outline" id="btn-toggle-project">+ New Project</button>
+      <div class="telemetry-cluster">
+        <span class="pill" id="top-model-badge">Qwen3-Coder-30B + 1.7B · v6.0.0</span>
+        <span class="pill" id="tel-cpu">CPU --°C</span>
+        <span class="pill" id="tel-ram">RAM --</span>
+        <span class="pill" id="tel-gtt">GTT --</span>
+        <span class="pill ws-pill" id="top-ws-badge">CONNECTING</span>
+        <button type="button" class="btn-ghost btn-sm" id="btn-open-cmdk" title="Komut Paleti (Cmd+K)">⌘K</button>
+        <button type="button" class="btn-ghost btn-sm" id="btn-token-modal" title="LAN Token">Token</button>
       </div>
+    </header>
 
-      <form id="new-project-form" class="card form-card hidden">
-        <div class="field">
-          <label for="proj-slug">Project Slug *</label>
-          <input id="proj-slug" type="text" placeholder="my-service" pattern="[A-Za-z0-9_-]+" required />
-        </div>
-        <div class="field">
-          <label for="proj-path">Repo Path (optional)</label>
-          <input id="proj-path" type="text" placeholder="/opt/jarvis/workspaces/projects/my-service" />
-        </div>
-        <div class="field-row">
-          <div class="field">
-            <label for="proj-branch">Default Branch</label>
-            <input id="proj-branch" type="text" value="main" />
-          </div>
-          <div class="field">
-            <label for="proj-test">Test Command</label>
-            <input id="proj-test" type="text" value="pytest -q" />
-          </div>
-        </div>
-        <div class="field">
-          <label for="proj-lint">Lint Command</label>
-          <input id="proj-lint" type="text" value="ruff check ." />
-        </div>
-        <div class="form-actions">
-          <button type="submit" class="btn btn-primary">Register Project</button>
-          <button type="button" class="btn btn-ghost" id="btn-cancel-project">Cancel</button>
-        </div>
-      </form>
+    <div class="os-body">
+      <!-- Left Activity Rail -->
+      <nav class="activity-rail" aria-label="JARVIS OS Navigation">
+        <button type="button" class="rail-btn active" data-nav-tab="chat" title="Sohbet & Derin Araştırma">
+          <span class="rail-ico">💬</span>
+          <span class="rail-lbl">Sohbet</span>
+        </button>
+        <button type="button" class="rail-btn" data-nav-tab="workspace" title="Agentic IDE Çalışma Alanı">
+          <span class="rail-ico">⌨</span>
+          <span class="rail-lbl">IDE Stüdyo</span>
+        </button>
+        <button type="button" class="rail-btn" data-nav-tab="company" title="Sanal Yazılım Şirketi & Ofis Oyunu">
+          <span class="rail-ico">🏢</span>
+          <span class="rail-lbl">Şirket HQ</span>
+        </button>
+        <button type="button" class="rail-btn" data-nav-tab="memory" title="Hafıza Grafiği & Otonom Ar-Ge">
+          <span class="rail-ico">🧠</span>
+          <span class="rail-lbl">Hafıza</span>
+        </button>
+      </nav>
 
-      <div id="projects-list" class="list-stack">
-        <div class="empty-note">Loading registered projects...</div>
-      </div>
-
-      <div class="divider"></div>
-
-      <div class="pane-header">
-        <h2>Launch Mission</h2>
-      </div>
-
-      <form id="launch-mission-form" class="card form-card">
-        <div class="field">
-          <label for="mission-project">Target Project *</label>
-          <select id="mission-project" required>
-            <option value="">Select project...</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="mission-title">Mission Title *</label>
-          <input id="mission-title" type="text" placeholder="Add rate limiter middleware" minlength="2" required />
-        </div>
-        <div class="field">
-          <label for="mission-brief">Engineering Brief *</label>
-          <textarea id="mission-brief" rows="4" placeholder="Describe target behavior, edge cases, and tests..." minlength="5" required></textarea>
-        </div>
-        <button type="submit" class="btn btn-primary btn-full">Launch 5-Agent Mission</button>
-      </form>
-    </section>
-
-    <!-- CENTER PANE: PIPELINE & MISSION FEED -->
-    <section class="pane pane-center">
-      <div class="pipeline-bar" id="pipeline-bar">
-        <div class="pipe-step" data-stage="architecting">
-          <span class="pipe-num">01</span>
-          <span class="pipe-name">Architect</span>
-        </div>
-        <div class="pipe-step" data-stage="coding">
-          <span class="pipe-num">02</span>
-          <span class="pipe-name">Coders (2x)</span>
-        </div>
-        <div class="pipe-step" data-stage="qa_fixing">
-          <span class="pipe-num">03</span>
-          <span class="pipe-name">QA + 1.7B</span>
-        </div>
-        <div class="pipe-step" data-stage="reviewing">
-          <span class="pipe-num">04</span>
-          <span class="pipe-name">Reviewer</span>
-        </div>
-        <div class="pipe-step" data-stage="awaiting_ceo">
-          <span class="pipe-num">05</span>
-          <span class="pipe-name">CEO Gate</span>
-        </div>
-      </div>
-
-      <div class="filter-bar">
-        <div class="filter-pills" id="mission-filters">
-          <button class="pill active" data-filter="all">All</button>
-          <button class="pill" data-filter="active">Active</button>
-          <button class="pill" data-filter="awaiting_ceo">Awaiting CEO</button>
-          <button class="pill" data-filter="merged">Merged</button>
-          <button class="pill" data-filter="failed">Failed / Rejected</button>
-        </div>
-        <button class="btn btn-sm btn-ghost" id="btn-refresh-missions">Refresh</button>
-      </div>
-
-      <div id="missions-feed" class="list-stack">
-        <div class="empty-note">Loading missions...</div>
-      </div>
-    </section>
-
-    <!-- RIGHT PANE: MISSION INSPECTOR & DIFF / CEO GATE -->
-    <section class="pane pane-right">
-      <div id="inspector-empty" class="empty-state">
-        <div class="empty-title">No Mission Selected</div>
-        <p>Select a mission card from the feed or launch a new 5-agent mission to inspect its TaskDAG, Reviewer verdict, and unified git diff.</p>
-      </div>
-
-      <div id="inspector-body" class="hidden">
-        <div class="inspector-header">
-          <div>
-            <div class="inspector-eyebrow">
-              <span id="insp-project" class="mono">--</span>
-              <span class="sep">·</span>
-              <span id="insp-branch" class="mono">--</span>
+      <!-- Main OS Workspace -->
+      <main class="os-main">
+        <!-- VIEW 1: Gemini-Style Multi-Session Chat & Deep Research -->
+        <section class="view-panel chat-layout" data-view-panel="chat">
+          <aside class="chat-sidebar">
+            <div class="sidebar-top">
+              <button type="button" class="btn-primary full-w" id="btn-new-chat">+ Yeni Sohbet</button>
+              <input type="search" id="chat-session-search" class="inp" placeholder="Sohbetlerde ara..." />
             </div>
-            <h2 id="insp-title">--</h2>
+            <div class="session-list" id="chat-session-list"></div>
+          </aside>
+
+          <div class="chat-stage">
+            <div class="chat-stage-hdr">
+              <strong id="chat-active-title">Yeni Sohbet</strong>
+              <div class="mode-pills">
+                <button type="button" class="mode-pill active" data-chat-mode="auto">Auto Router</button>
+                <button type="button" class="mode-pill" data-chat-mode="fast">Hızlı 1.7B</button>
+                <button type="button" class="mode-pill" data-chat-mode="deep_research">Derin Araştırma</button>
+              </div>
+            </div>
+
+            <div class="chat-empty-hero" id="chat-empty-hero">
+              <h2>Merhaba Çağrı, ne üzerinde çalışalım?</h2>
+              <p>Tüm sohbetlerin PostgreSQL + pgvector hafızasında saklanır ve 1.7B tarafından otomatik başlıklandırılır.</p>
+              <div class="starter-grid">
+                <button type="button" class="starter-card" data-starter-prompt="Donanım sıcaklıklarımı ve aktif model durumunu kontrol et.">Donanım & Model Durumu</button>
+                <button type="button" class="starter-card" data-starter-prompt="Yerel depoda mimari açıdan en kritik Python dosyalarını özetle.">Kod Mimarisi Özeti</button>
+                <button type="button" class="starter-card" data-starter-prompt="Linux bwrap ve git worktree izolasyonu hakkında en iyi pratikleri araştır.">Derin Araştırma Başlat</button>
+              </div>
+            </div>
+
+            <div class="chat-messages" id="chat-messages"></div>
+
+            <div class="chat-composer">
+              <textarea id="chat-input" class="chat-textarea" rows="2" placeholder="JARVIS'e sor veya araştırma başlat... (Enter ile gönder)"></textarea>
+              <button type="button" class="btn-primary" id="btn-send-chat">Gönder</button>
+            </div>
           </div>
-          <span id="insp-status-badge" class="status-badge">--</span>
-        </div>
+        </section>
 
-        <p id="insp-brief" class="brief-box"></p>
+        <!-- VIEW 2: Antigravity-Style Agentic IDE Workspace -->
+        <section class="view-panel ide-layout hidden" data-view-panel="workspace">
+          <aside class="ide-left">
+            <div class="ide-proj-bar">
+              <select id="ws-project-select" class="inp"></select>
+              <button type="button" class="btn-ghost btn-sm" id="btn-open-import-modal">+ Proje</button>
+              <button type="button" class="btn-ghost btn-sm" id="btn-ws-refresh" title="Yenile">↻</button>
+            </div>
+            <input type="search" id="ws-tree-filter" class="inp" placeholder="Dosya filtrele..." />
+            <div class="file-tree" id="ws-file-tree"></div>
+          </aside>
 
-        <!-- 1-CLICK CEO MERGE GATE -->
-        <div id="ceo-gate-bar" class="gate-card hidden">
-          <div class="gate-title">CEO Merge Gate (Tier 1)</div>
-          <p class="gate-sub">All sandbox lint/tests and Principal Reviewer checks passed. Inspect the unified diff below before merging into the target branch.</p>
-          <div class="gate-controls">
-            <input id="ceo-reason-input" type="text" placeholder="Optional approval or rejection note..." />
-            <button id="btn-ceo-approve" class="btn btn-success">Approve &amp; Merge (--no-ff)</button>
-            <button id="btn-ceo-reject" class="btn btn-danger">Reject</button>
+          <div class="ide-center">
+            <div class="editor-tabs" id="ws-editor-tabs"></div>
+            <div class="code-viewer" id="ws-code-viewer"></div>
+            <div class="ide-terminal">
+              <div class="term-bar">
+                <span>SANDBOX TERMİNAL (bwrap --unshare-net)</span>
+                <div class="term-btns">
+                  <button type="button" class="btn-ghost btn-sm" id="btn-ws-run-lint">Ruff Lint</button>
+                  <button type="button" class="btn-ghost btn-sm" id="btn-ws-run-test">Pytest</button>
+                  <button type="button" class="btn-primary btn-sm" id="btn-ws-run-both">Tam Doğrulama</button>
+                  <button type="button" class="btn-ghost btn-sm" id="btn-ws-diff-tab">Diff & Merge</button>
+                </div>
+              </div>
+              <pre class="term-out" id="ws-terminal-output">Doğrulama komutları burada izole worktree içinde çalışır.</pre>
+            </div>
           </div>
-        </div>
 
-        <div id="active-cancel-bar" class="cancel-bar hidden">
-          <span>Mission currently running on isolated worktree...</span>
-          <button id="btn-cancel-mission" class="btn btn-sm btn-danger">Cancel Mission</button>
-        </div>
+          <aside class="ide-right">
+            <div class="ide-agent-hdr">
+              <strong>IDE KODLAMA AJANI</strong>
+              <span class="context-chip" id="ws-context-chip">Dosya seçilmedi</span>
+            </div>
+            <div class="ide-agent-log" id="ws-agent-log"></div>
+            <div class="ide-agent-compose">
+              <select id="ws-agent-specialist" class="inp">
+                <option value="nova">NOVA (Backend/API)</option>
+                <option value="orion">ORION (Systems/DevOps)</option>
+                <option value="atlas">ATLAS (Architect)</option>
+                <option value="pulse">PULSE (QA & Test)</option>
+                <option value="sentinel">SENTINEL (Security)</option>
+              </select>
+              <textarea id="ws-agent-prompt" class="chat-textarea" rows="3" placeholder="Seçili dosya/satırlar için soru sor veya worktree değişikliği iste..."></textarea>
+              <div class="ide-action-row">
+                <button type="button" class="btn-ghost" id="btn-ws-ask-agent">Anlık Analiz</button>
+                <button type="button" class="btn-primary" id="btn-ws-dispatch-solo">Worktree'de Kodla</button>
+              </div>
+            </div>
+          </aside>
+        </section>
 
-        <div id="insp-error-box" class="error-box hidden"></div>
-
-        <!-- ARCHITECTURE & TASK DAG -->
-        <div class="detail-block">
-          <h3>Architecture &amp; TaskDAG</h3>
-          <p id="insp-arch-summary" class="muted-text">--</p>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Task</th>
-                  <th>Files</th>
-                  <th>Deps</th>
-                  <th>Slot</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody id="insp-tasks-body"></tbody>
-            </table>
+        <!-- VIEW 3: Virtual AI Software Company & 60 FPS Office Game -->
+        <section class="view-panel hq-layout hidden" data-view-panel="company">
+          <div class="hq-top-strip">
+            <div class="hq-title-row">
+              <div>
+                <h2>SANAL YAZILIM ŞİRKETİ // CANLI OFİS HQ</h2>
+                <span class="muted-sub">Herhangi bir uzmana tıkla: canlı loglarını gör, 1-on-1 soru sor, özel iş ata veya direktif ver.</span>
+              </div>
+              <div class="hq-theme-btns">
+                <button type="button" class="mode-pill active" id="btn-office-theme-cyber">Cyber-Tech HQ</button>
+                <button type="button" class="mode-pill" id="btn-office-theme-pixel">Pixel Startup</button>
+                <button type="button" class="btn-primary btn-sm" id="btn-office-demo">Canlı Akış Simülasyonu</button>
+              </div>
+            </div>
+            <div class="roster-grid" id="hq-roster-grid"></div>
           </div>
-        </div>
 
-        <!-- PRINCIPAL REVIEWER SCORECARD -->
-        <div class="detail-block" id="insp-review-block">
-          <div class="block-head">
-            <h3>Principal Reviewer Scorecard</h3>
-            <span id="insp-review-score" class="score-pill">-- / 100</span>
-          </div>
-          <p id="insp-review-summary" class="muted-text">--</p>
-          <div id="insp-review-details" class="review-lists"></div>
-        </div>
+          <div class="hq-main-split">
+            <div class="office-stage-wrap">
+              <canvas id="office-canvas"></canvas>
+            </div>
 
-        <!-- UNIFIED DIFF VIEWER -->
-        <div class="detail-block">
-          <div class="block-head">
-            <h3>Unified Diff</h3>
-            <span id="insp-qa-rounds" class="mono muted-text">QA Rounds: 0</span>
+            <div class="hq-controls-col">
+              <div class="card-panel">
+                <h3>Tam Kadro 5-Ajan Görevi Başlat</h3>
+                <form id="form-company-mission" class="stack-form">
+                  <select id="hq-mission-project" class="inp" required></select>
+                  <input type="text" id="hq-mission-title" class="inp" placeholder="Görev başlığı (örn: Ödeme API ekle)" required />
+                  <textarea id="hq-mission-brief" class="inp" rows="2" placeholder="Detaylı brifing & test beklentisi..." required></textarea>
+                  <button type="submit" class="btn-primary">Ekibi Göreve Gönder (DAG)</button>
+                </form>
+              </div>
+
+              <div class="card-panel">
+                <h3>CEO Direktif Merkezi (Kalıcı Kurallar)</h3>
+                <form id="form-company-directive" class="stack-form">
+                  <div class="row-2">
+                    <select id="inp-dir-scope" class="inp">
+                      <option value="global">GLOBAL (Tüm Şirket)</option>
+                      <option value="project">PROJECT (Proje Bazlı)</option>
+                      <option value="agent">AGENT (Ajan Bazlı)</option>
+                    </select>
+                    <input type="text" id="inp-dir-target" class="inp" placeholder="Target ID (global için boş)" />
+                  </div>
+                  <input type="text" id="inp-dir-title" class="inp" placeholder="Direktif başlığı" required />
+                  <textarea id="inp-dir-content" class="inp" rows="2" placeholder="Örn: Her yeni fonksiyonda strict type hints ve pytest yaz." required></textarea>
+                  <button type="submit" class="btn-ghost">Direktifi Kaydet</button>
+                </form>
+                <div id="hq-directives-list" class="scroll-list"></div>
+              </div>
+
+              <div class="card-panel">
+                <h3>Görevler & CEO Merge Kapısı</h3>
+                <div id="hq-missions-list" class="scroll-list"></div>
+              </div>
+
+              <div class="card-panel">
+                <h3>Canlı Ofis Olay Akışı</h3>
+                <div id="hq-event-feed" class="scroll-list"></div>
+              </div>
+            </div>
           </div>
-          <pre id="insp-diff" class="diff-viewer">No diff generated yet.</pre>
-        </div>
+        </section>
+
+        <!-- VIEW 4: Memory Graph & Autonomous Nightly R&D -->
+        <section class="view-panel mem-layout hidden" data-view-panel="memory">
+          <div class="mem-grid">
+            <div class="card-panel">
+              <div class="card-hdr-row">
+                <h3>Otonomi & Öz-Öğrenme KPI</h3>
+                <button type="button" class="btn-primary btn-sm" id="btn-run-nightly-now">NOCTURNE Taraması Başlat</button>
+              </div>
+              <div class="kpi-grid" id="mem-autonomy-kpis"></div>
+              <h4>Öğrenilmiş Mühendislik Dersleri</h4>
+              <div id="mem-lessons-list" class="scroll-list"></div>
+              <h4>Gece Ar-Ge (NOCTURNE) Koşuları</h4>
+              <div id="mem-nightly-runs" class="scroll-list"></div>
+            </div>
+
+            <div class="card-panel">
+              <h3>pgvector Zamansal Bilgi Grafiği</h3>
+              <div class="row-2">
+                <input type="text" id="inp-mem-query" class="inp" placeholder="Semantik hafızada ara..." />
+                <button type="button" class="btn-primary btn-sm" id="btn-mem-recall">Sorgula</button>
+              </div>
+              <div id="mem-recall-results" class="scroll-list"></div>
+              <hr class="sep" />
+              <h4>Yeni Kalıcı Bilgi / Tercih Ekle</h4>
+              <form id="form-mem-remember" class="stack-form">
+                <div class="row-2">
+                  <select id="inp-mem-cat" class="inp">
+                    <option value="preference">preference</option>
+                    <option value="project">project</option>
+                    <option value="rule">rule</option>
+                    <option value="hardware">hardware</option>
+                  </select>
+                  <input type="text" id="inp-mem-subj" class="inp" placeholder="Konu anahtarı" required />
+                </div>
+                <textarea id="inp-mem-text" class="inp" rows="2" placeholder="Kalıcı gerçek ifadesi..." required></textarea>
+                <button type="submit" class="btn-ghost">Hafızaya İşle</button>
+              </form>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Slide-over 1-on-1 Agent Inspector Drawer -->
+  <aside class="agent-drawer hidden" id="agent-inspector-drawer">
+    <div class="drawer-hdr">
+      <div>
+        <h3 id="drawer-agent-title">AGENT</h3>
+        <div id="drawer-agent-sub" class="muted-sub"></div>
       </div>
-    </section>
-  </main>
+      <button type="button" class="icon-btn" id="btn-close-agent-drawer">×</button>
+    </div>
+    <p id="drawer-agent-persona" class="drawer-persona"></p>
 
-  <!-- TAB 2: BRAIN CONSOLE & TEMPORAL MEMORY -->
-  <main id="tab-brain" class="brain-grid hidden">
-    <section class="pane brain-chat-pane">
-      <div class="pane-header">
-        <h2>Brain Console (Local Dual-LLM + RAG)</h2>
-        <span class="mono muted-text" id="chat-gear-label">Gear: Auto</span>
-      </div>
-
-      <div id="brain-approval-banner" class="gate-card hidden">
-        <div class="gate-title" id="brain-app-title">Gatekeeper Approval Required</div>
-        <p id="brain-app-summary" class="gate-sub"></p>
-        <pre id="brain-app-diff" class="diff-viewer small hidden"></pre>
-        <div class="gate-controls">
-          <input id="brain-app-code" type="text" placeholder="4-digit PIN (Tier 2 only)" class="hidden" />
-          <button id="btn-brain-approve" class="btn btn-success">Approve</button>
-          <button id="btn-brain-reject" class="btn btn-danger">Deny</button>
-        </div>
-      </div>
-
-      <div id="chat-log" class="chat-log">
-        <div class="chat-msg sys">Connected to JARVIS SynapseBus. Ask anything about system status, local files, or engineering tasks.</div>
-      </div>
-
-      <form id="chat-form" class="chat-input-bar">
-        <input id="chat-input" type="text" placeholder="Send a message to JARVIS Brain..." autocomplete="off" required />
-        <button type="submit" class="btn btn-primary" id="btn-chat-send">Send</button>
-      </form>
-    </section>
-
-    <section class="pane memory-pane">
-      <div class="pane-header">
-        <h2>Temporal Knowledge Graph</h2>
-      </div>
-
-      <form id="memory-recall-form" class="card form-card">
-        <div class="field">
-          <label for="mem-query">Semantic Recall (`pgvector` HNSW)</label>
-          <div class="inline-row">
-            <input id="mem-query" type="text" placeholder="Search preferences, hardware facts, lessons..." required />
-            <button type="submit" class="btn btn-primary">Recall</button>
-          </div>
-        </div>
-      </form>
-
-      <div id="mem-results" class="list-stack">
-        <div class="empty-note">Enter a query to search temporal facts and episodic history.</div>
-      </div>
-
-      <div class="divider"></div>
-
-      <div class="pane-header">
-        <h2>Remember Temporal Fact</h2>
-      </div>
-
-      <form id="memory-remember-form" class="card form-card">
-        <div class="field-row">
-          <div class="field">
-            <label for="mem-cat">Category</label>
-            <select id="mem-cat">
-              <option value="project">project</option>
-              <option value="preference">preference</option>
-              <option value="hardware">hardware</option>
-              <option value="rule">rule</option>
-              <option value="person">person</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="mem-subj">Subject *</label>
-            <input id="mem-subj" type="text" placeholder="coding style" required />
-          </div>
-        </div>
-        <div class="field">
-          <label for="mem-fact">Fact Statement *</label>
-          <textarea id="mem-fact" rows="2" placeholder="Always run ruff before pytest." required></textarea>
-        </div>
-        <button type="submit" class="btn btn-outline btn-full">Store Fact</button>
-      </form>
-    </section>
-  </main>
-
-  <!-- TAB 3: SELF-LEARNING MEMORY & NIGHTLY R&D -->
-  <main id="tab-growth" class="growth-wrap hidden">
-    <div class="kpi-strip" id="growth-kpis">
-      <div class="kpi-card"><span class="kpi-k">Local Autonomy</span><span class="kpi-v accent" id="kpi-autonomy">--%</span></div>
-      <div class="kpi-card"><span class="kpi-k">Engineering Lessons</span><span class="kpi-v" id="kpi-lessons">0 (0 hits)</span></div>
-      <div class="kpi-card"><span class="kpi-k">Knowledge Cache</span><span class="kpi-v" id="kpi-cache">0 (0 hits)</span></div>
-      <div class="kpi-card"><span class="kpi-k">Playbooks</span><span class="kpi-v" id="kpi-playbooks">0</span></div>
-      <div class="kpi-card"><span class="kpi-k">Open / Resolved Frictions</span><span class="kpi-v" id="kpi-frictions">0 / 0</span></div>
-      <div class="kpi-card"><span class="kpi-k">Nightly Candidates Ready</span><span class="kpi-v" id="kpi-nightly-ready">0</span></div>
+    <div class="drawer-tabs">
+      <button type="button" class="mode-pill active" data-drawer-tab="activity">Aktivite</button>
+      <button type="button" class="mode-pill" data-drawer-tab="consult">1-on-1 Sor</button>
+      <button type="button" class="mode-pill" data-drawer-tab="solo">Solo İş Ver</button>
+      <button type="button" class="mode-pill" data-drawer-tab="directive">Özel Direktif</button>
     </div>
 
-    <div class="growth-grid">
-      <section class="pane">
-        <div class="pane-header">
-          <h2>Autonomous Nightly R&amp;D Scanner &amp; Candidates</h2>
-          <button class="btn btn-sm btn-ghost" id="btn-refresh-growth">Refresh</button>
-        </div>
+    <div class="drawer-body">
+      <div data-drawer-pane="activity" id="drawer-activity-list" class="scroll-list"></div>
 
-        <form id="nightly-run-form" class="card form-card">
-          <div class="inline-row">
-            <select id="growth-project-select">
-              <option value="">All Registered Projects (up to 3)</option>
-            </select>
-            <button type="submit" class="btn btn-primary" id="btn-run-nightly">Run Nightly R&amp;D Scan Now</button>
-          </div>
+      <div data-drawer-pane="consult" class="hidden drawer-consult-pane">
+        <select id="drawer-consult-project" class="inp"><option value="">Proje bağlamı (opsiyonel)</option></select>
+        <div id="drawer-consult-log" class="drawer-consult-log"></div>
+        <div class="row-2">
+          <input type="text" id="drawer-consult-input" class="inp" placeholder="Uzmana doğrudan soru sor..." />
+          <button type="button" class="btn-primary btn-sm" id="btn-agent-consult-send">Sor</button>
+        </div>
+      </div>
+
+      <div data-drawer-pane="solo" class="hidden">
+        <form id="form-agent-solo-task" class="stack-form">
+          <select id="drawer-solo-project" class="inp" required></select>
+          <input type="text" id="drawer-solo-title" class="inp" placeholder="Görev başlığı" required />
+          <input type="text" id="drawer-solo-files" class="inp" placeholder="Hedef dosyalar (virgülle, opsiyonel)" />
+          <textarea id="drawer-solo-brief" class="inp" rows="4" placeholder="Sadece bu uzmana ait izole worktree görevi..." required></textarea>
+          <button type="submit" class="btn-primary">Solo Görevi Başlat</button>
         </form>
-
-        <div id="nightly-runs-list" class="list-stack">
-          <div class="empty-note">No nightly R&amp;D runs yet.</div>
-        </div>
-      </section>
-
-      <section class="pane">
-        <div class="pane-header">
-          <h2>Compounding Engineering Lessons</h2>
-        </div>
-        <div id="lessons-list" class="list-stack mb-8">
-          <div class="empty-note">No stored lessons yet.</div>
-        </div>
-
-        <div class="divider"></div>
-
-        <div class="pane-header">
-          <h2>Open Friction Logs</h2>
-        </div>
-        <div id="frictions-list" class="list-stack">
-          <div class="empty-note">Zero unresolved friction logs.</div>
-        </div>
-      </section>
-    </div>
-  </main>
-
-  <!-- AST REPOMAP MODAL -->
-  <div id="repomap-modal" class="modal hidden" role="dialog" aria-modal="true">
-    <div class="modal-card modal-wide">
-      <div class="modal-head">
-        <h3 id="repomap-title">AST RepoMap</h3>
-        <button class="btn btn-sm btn-ghost" id="btn-close-repomap">Close</button>
       </div>
-      <div id="repomap-meta" class="mono muted-text mb-8">--</div>
-      <pre id="repomap-content" class="repomap-pre"></pre>
-    </div>
-  </div>
 
-  <!-- ZERO-TRUST TOKEN MODAL -->
-  <div id="token-modal" class="modal hidden" role="dialog" aria-modal="true">
+      <div data-drawer-pane="directive" class="hidden stack-form">
+        <label class="muted-sub" for="drawer-agent-directive">Bu uzmanın tüm consult ve solo görevlerine enjekte edilecek özel talimat:</label>
+        <textarea id="drawer-agent-directive" class="inp" rows="5" placeholder="Örn: Yanıtlarında mutlaka bellek/performans etkisini de değerlendir."></textarea>
+        <button type="button" class="btn-primary" id="btn-agent-save-directive">Özel Direktifi Kaydet</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Project Import / Clone Modal -->
+  <div class="modal-backdrop hidden" id="modal-import-project">
     <div class="modal-card">
-      <div class="modal-head">
-        <h3>JARVIS LAN Zero-Trust Auth</h3>
-        <button class="btn btn-sm btn-ghost" id="btn-close-token">Close</button>
+      <div class="card-hdr-row">
+        <h3>Proje Ekle veya Git Klonla</h3>
+        <button type="button" class="icon-btn" id="btn-close-import-modal">×</button>
       </div>
-      <p class="muted-text mb-8">
-        Enter the 64-character token from <code>/opt/jarvis/.hud_token</code> (or launch via <code>mac_jarvis_studio.sh</code> to inject automatically).
-      </p>
-      <form id="token-form">
-        <div class="field">
-          <label for="token-input">X-Jarvis-Token</label>
-          <input id="token-input" type="password" placeholder="Paste 64-char hex token..." required />
-        </div>
-        <div class="form-actions">
-          <button type="submit" class="btn btn-primary">Save &amp; Connect</button>
-          <button type="button" class="btn btn-ghost" id="btn-clear-token">Clear</button>
-        </div>
+      <form id="form-import-project" class="stack-form">
+        <input type="text" id="inp-imp-slug" class="inp" placeholder="Proje slug (örn: my_app)" required />
+        <input type="text" id="inp-imp-path" class="inp" placeholder="Yerel sunucu dizini (/opt/jarvis/... - boşsa otomatik)" />
+        <input type="text" id="inp-imp-git" class="inp" placeholder="veya Git URL (https://github.com/...)" />
+        <input type="text" id="inp-imp-branch" class="inp" value="main" placeholder="Ana dal (main)" />
+        <button type="submit" class="btn-primary">Projeyi Kaydet</button>
       </form>
     </div>
   </div>
 
-  <script src="/studio/app.js"></script>
+  <!-- LAN Token Modal -->
+  <div class="modal-backdrop hidden" id="modal-token">
+    <div class="modal-card">
+      <div class="card-hdr-row">
+        <h3>LAN Zero-Trust Token</h3>
+        <button type="button" class="icon-btn" id="btn-close-token-modal">×</button>
+      </div>
+      <form id="form-lan-token" class="stack-form">
+        <input type="password" id="inp-lan-token" class="inp" placeholder="X-Jarvis-Token değerini girin..." />
+        <button type="submit" class="btn-primary">Kaydet & Bağlan</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Gatekeeper Approval Modal -->
+  <div class="modal-backdrop hidden" id="modal-gatekeeper">
+    <div class="modal-card wide">
+      <h3>Gatekeeper Güvenlik / Merge Onayı</h3>
+      <p id="gate-summary"></p>
+      <pre class="diff-pre" id="gate-diff"></pre>
+      <div id="gate-challenge-box" class="hidden">
+        <p>Doğrulama Kodu: <strong id="gate-challenge-display"></strong></p>
+        <input type="text" id="gate-challenge-input" class="inp" placeholder="4 haneli kodu girin" />
+      </div>
+      <div class="row-2">
+        <button type="button" class="btn-primary" id="btn-gate-approve">Onayla</button>
+        <button type="button" class="btn-danger" id="btn-gate-deny">Reddet</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cmd+K Command Palette -->
+  <div class="modal-backdrop hidden" id="modal-cmdk">
+    <div class="modal-card">
+      <h3>Hızlı Komut Paleti (⌘K)</h3>
+      <div class="cmdk-list">
+        <button type="button" class="cmdk-item" data-cmdk-action="new-chat">💬 Yeni Sohbet Başlat</button>
+        <button type="button" class="cmdk-item" data-cmdk-action="tab:workspace">⌨ IDE Çalışma Alanına Geç</button>
+        <button type="button" class="cmdk-item" data-cmdk-action="tab:company">🏢 Şirket HQ & Ofis Oyununa Geç</button>
+        <button type="button" class="cmdk-item" data-cmdk-action="office-demo">🎮 Ofis Oyunu Canlı Akış Simülasyonu</button>
+        <button type="button" class="cmdk-item" data-cmdk-action="tab:memory">🧠 Hafıza & Gece Ar-Ge</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toast-stack"></div>
+  <script type="module" src="/studio/app.js"></script>
 </body>
 </html>

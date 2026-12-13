@@ -60,12 +60,37 @@ class CortexRouter:
         user_message: str,
         allow_antigravity: bool = True,
         ai_mode: str = "local_only",
+        mode: str = "auto",
     ) -> RoutingDecision:
         text = user_message.strip()
         needs_telemetry = any(p.search(text) for p in _TELEMETRY_PATTERNS)
         explicit_ag = bool(_EXPLICIT_ANTIGRAVITY_RE.search(text))
         explicit_gemini = bool(_EXPLICIT_GEMINI_RE.search(text))
         is_hybrid = str(ai_mode).strip().lower() == "hybrid"
+        mode_norm = str(mode or "auto").strip().lower()
+
+        if mode_norm == "fast":
+            return RoutingDecision(
+                gear=1,
+                reason="Hizli Mod (Qwen3-1.7B dogrudan yanit).",
+                tool_names=[],
+                needs_telemetry=needs_telemetry,
+                skip_memory_embed=False,
+                use_fast_model=True,
+            )
+
+        if mode_norm == "deep_research":
+            research_tools = ["inspect_own_hardware", "search_web_local", "code_intel", "workspace_fs_git", "memory_graph"]
+            if is_hybrid or explicit_gemini:
+                research_tools.insert(1, "ask_gemini_cli")
+            return RoutingDecision(
+                gear=2,
+                reason="Derin Arastirma Modu (cok kaynakli analiz ve dogrulama).",
+                tool_names=research_tools,
+                needs_telemetry=needs_telemetry,
+                skip_memory_embed=False,
+                use_fast_model=False,
+            )
 
         if allow_antigravity and any(p.search(text) for p in _GEAR3_PATTERNS):
             if is_hybrid or explicit_ag:

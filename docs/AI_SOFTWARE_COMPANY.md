@@ -46,6 +46,8 @@ Schema in [`brain/memory/schema.sql`](../brain/memory/schema.sql) tracks every m
 - `company_projects`: registered git repositories, default branches, `lint_cmd`, and `test_cmd`.
 - `company_missions`: full FSM state (`queued` -> `architecting` -> `coding` -> `qa_fixing` -> `reviewing` -> `awaiting_ceo` -> `merged` | `rejected` | `failed` | `cancelled`), `arch_spec`, `qa_rounds`, `review_score`, `review_verdict`, and `final_diff`.
 - `company_tasks`: topological DAG nodes with `depends_on` wave tracking and active worker slot assignments (`0` or `1`).
+- `company_agents` & `company_agent_events`: named virtual-office specialists (`ATLAS`, `NOVA`, `ORION`, `PULSE`, `SENTINEL`, `VANGUARD`, `NOCTURNE`), live state transitions (`thinking`, `coding`, `testing`, `reviewing`, `talking`, `idle`), and activity logs supporting 1-on-1 `consult` & isolated `solo_task` workflows.
+- `company_directives`: persistent CEO rules scoped across `global`, `project`, or `agent` targets, automatically compiled into prompt prefixes.
 - `engineering_lessons`: `1024-dim` `bge-m3` vectors indexed via HNSW. Whenever QA fixes an error across rounds `r -> r+1`, the root cause and fix pattern are embedded and automatically injected into future missions on that codebase.
 
 ---

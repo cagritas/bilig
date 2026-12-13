@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from enum import IntEnum, StrEnum
-from typing import Any
+from typing import Any, Literal
 from uuid import uuid4
 
 from pydantic import BaseModel, Field
@@ -26,6 +26,8 @@ class SynapseEventType(StrEnum):
     TELEMETRY_TICK = "sys.telemetry"          # CPU/NVMe °C, GTT VRAM, RAM, tok/s
     SYSTEM_LIFECYCLE = "sys.lifecycle"        # Boot / shutdown / standby animations for HUD
     COMPANY_STAGE = "company.stage"           # DevCompany phase updates for CLI/HUD/Studio
+    COMPANY_AGENT_ACTIVITY = "company.agent_activity"  # Live per-agent office state/zone/speech
+    SESSION_UPDATED = "session.updated"       # Chat session title / pin metadata updates
     ERROR = "sys.error"
 
 
@@ -82,3 +84,6 @@ class ChatRequest(BaseModel):
     session_id: str | None = None
     channel: str = "cli"
     allow_antigravity: bool = True
+    mode: Literal["auto", "fast", "deep_research"] = "auto"
+    project_slug: str | None = None
+    workspace_context: dict[str, Any] | None = None
