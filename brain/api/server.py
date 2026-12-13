@@ -29,6 +29,7 @@ from brain.api.protocol import (
     SynapseEventType,
 )
 from brain.company.code_intel import build_repo_map
+from brain.company.nightly_rnd import NightlyRnDEngine
 from brain.company.orchestrator import CompanyOrchestrator
 from brain.company.specs import CompanyMissionRequest, CompanyProjectRequest
 from brain.config import BrainSettings, ensure_hmac_secret, ensure_hud_token, get_settings
@@ -93,6 +94,20 @@ class MemoryGraphRequest(BaseModel):
     confidence: float = 0.92
     query: str = ""
     include_history: bool = False
+
+
+class NightlyRunRequest(BaseModel):
+    """REST /v1/company/nightly/run payload."""
+
+    project_slug: str | None = None
+    force: bool = True
+
+
+class NightlyReviewRequest(BaseModel):
+    """REST /v1/company/nightly/{run_id}/review payload."""
+
+    approved: bool = True
+    reason: str | None = None
 
 
 def _is_loopback_host(host: str | None) -> bool:
@@ -248,6 +263,13 @@ class BrainRuntime:
             hippocampus=self.hippocampus,
             emit=self.bus.publish,
         )
+        self.nightly = NightlyRnDEngine(
+            settings=settings,
+            company=self.company,
+            sandbox=self.sandbox,
+            hippocampus=self.hippocampus,
+            emit=self.bus.publish,
+        )
         self.voice: Any = None
         if settings.enable_voice:
             from brain.voice.session_controller import VoiceRuntime
@@ -257,11 +279,15 @@ class BrainRuntime:
             timeout=httpx.Timeout(max(120.0, settings.llm_timeout_s), connect=10.0),
         )
         self._telemetry_task: asyncio.Task[None] | None = None
+        self._nightly_task: asyncio.Task[None] | None = None
+        self._last_nightly_day: str = ""
 
     async def start(self) -> None:
         schema_path = Path(__file__).resolve().parent.parent / "memory" / "schema.sql"
         await self.hippocampus.connect(schema_path=schema_path)
         self._telemetry_task = asyncio.create_task(self._telemetry_loop())
+        if self.settings.enable_nightly_rnd:
+            self._nightly_task = asyncio.create_task(self._nightly_scheduler_loop())
 
     async def stop(self) -> None:
         if self.bus._all_sockets:
@@ -279,12 +305,14 @@ class BrainRuntime:
                 await asyncio.sleep(0.35)
             except Exception:
                 pass
-        if self._telemetry_task:
-            self._telemetry_task.cancel()
-            try:
-                await self._telemetry_task
-            except asyncio.CancelledError:
-                pass
+        for task in (self._telemetry_task, self._nightly_task):
+            if task:
+                task.cancel()
+                try:
+                    await task
+                except asyncio.CancelledError:
+                    pass
+        await self.nightly.close()
         await self.company.close()
         await self.loop.close()
         await self.gateway_http.aclose()
@@ -305,6 +333,23 @@ class BrainRuntime:
                         payload=snap,
                     )
                 )
+            except asyncio.CancelledError:
+                break
+            except Exception:
+                pass
+
+    async def _nightly_scheduler_loop(self) -> None:
+        while True:
+            try:
+                await asyncio.sleep(max(30.0, self.settings.nightly_check_interval_s))
+                now_utc = datetime.now(UTC)
+                today_key = now_utc.strftime("%Y-%m-%d")
+                if now_utc.hour != self.settings.nightly_rnd_hour_utc or today_key == self._last_nightly_day:
+                    continue
+                if not await self.company.list_projects():
+                    continue
+                self._last_nightly_day = today_key
+                await self.nightly.run_cycle(trigger_source="scheduled", force=False)
             except asyncio.CancelledError:
                 break
             except Exception:
@@ -536,6 +581,44 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
     async def cancel_company_mission(mission_id: str) -> dict[str, Any]:
         await runtime.company.cancel_mission(mission_id)
         return {"status": "cancelled", "mission_id": mission_id}
+
+    @app.get("/v1/company/autonomy")
+    async def get_company_autonomy() -> dict[str, Any]:
+        return await runtime.nightly.get_autonomy_snapshot()
+
+    @app.get("/v1/company/lessons")
+    async def list_company_lessons(project_slug: str | None = None, limit: int = 30) -> dict[str, Any]:
+        try:
+            lessons = await runtime.hippocampus.list_engineering_lessons(project_slug=project_slug, limit=limit)
+        except Exception:
+            lessons = []
+        return {"lessons": lessons}
+
+    @app.post("/v1/company/nightly/run")
+    async def run_nightly_rnd(req: NightlyRunRequest) -> dict[str, Any]:
+        try:
+            return await runtime.nightly.run_cycle(
+                project_slug=req.project_slug,
+                trigger_source="manual",
+                force=req.force,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.get("/v1/company/nightly/runs")
+    async def list_nightly_rnd_runs(limit: int = 20) -> dict[str, Any]:
+        return {"runs": await runtime.nightly.list_runs(limit=max(1, min(100, limit)))}
+
+    @app.post("/v1/company/nightly/{run_id}/review")
+    async def review_nightly_rnd_candidate(run_id: str, req: NightlyReviewRequest) -> dict[str, Any]:
+        try:
+            return await runtime.nightly.review_candidate(
+                run_id=run_id,
+                approved=req.approved,
+                reason=req.reason,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @app.get("/v1/voice/status")
     async def voice_status() -> dict[str, Any]:

@@ -40,6 +40,7 @@
   <nav class="tabbar">
     <button class="tab-btn active" data-tab="company">Software Company (Missions &amp; Projects)</button>
     <button class="tab-btn" data-tab="brain">Brain Console &amp; Temporal Memory</button>
+    <button class="tab-btn" data-tab="growth">Self-Learning &amp; Nightly R&amp;D</button>
     <div class="nav-right" id="live-stage-banner">
       <span class="stage-pill" id="live-stage-text">Idle — Ready for Mission</span>
     </div>
@@ -313,6 +314,58 @@
         <button type="submit" class="btn btn-outline btn-full">Store Fact</button>
       </form>
     </section>
+  </main>
+
+  <!-- TAB 3: SELF-LEARNING MEMORY & NIGHTLY R&D -->
+  <main id="tab-growth" class="growth-wrap hidden">
+    <div class="kpi-strip" id="growth-kpis">
+      <div class="kpi-card"><span class="kpi-k">Local Autonomy</span><span class="kpi-v accent" id="kpi-autonomy">--%</span></div>
+      <div class="kpi-card"><span class="kpi-k">Engineering Lessons</span><span class="kpi-v" id="kpi-lessons">0 (0 hits)</span></div>
+      <div class="kpi-card"><span class="kpi-k">Knowledge Cache</span><span class="kpi-v" id="kpi-cache">0 (0 hits)</span></div>
+      <div class="kpi-card"><span class="kpi-k">Playbooks</span><span class="kpi-v" id="kpi-playbooks">0</span></div>
+      <div class="kpi-card"><span class="kpi-k">Open / Resolved Frictions</span><span class="kpi-v" id="kpi-frictions">0 / 0</span></div>
+      <div class="kpi-card"><span class="kpi-k">Nightly Candidates Ready</span><span class="kpi-v" id="kpi-nightly-ready">0</span></div>
+    </div>
+
+    <div class="growth-grid">
+      <section class="pane">
+        <div class="pane-header">
+          <h2>Autonomous Nightly R&amp;D Scanner &amp; Candidates</h2>
+          <button class="btn btn-sm btn-ghost" id="btn-refresh-growth">Refresh</button>
+        </div>
+
+        <form id="nightly-run-form" class="card form-card">
+          <div class="inline-row">
+            <select id="growth-project-select">
+              <option value="">All Registered Projects (up to 3)</option>
+            </select>
+            <button type="submit" class="btn btn-primary" id="btn-run-nightly">Run Nightly R&amp;D Scan Now</button>
+          </div>
+        </form>
+
+        <div id="nightly-runs-list" class="list-stack">
+          <div class="empty-note">No nightly R&amp;D runs yet.</div>
+        </div>
+      </section>
+
+      <section class="pane">
+        <div class="pane-header">
+          <h2>Compounding Engineering Lessons</h2>
+        </div>
+        <div id="lessons-list" class="list-stack mb-8">
+          <div class="empty-note">No stored lessons yet.</div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="pane-header">
+          <h2>Open Friction Logs</h2>
+        </div>
+        <div id="frictions-list" class="list-stack">
+          <div class="empty-note">Zero unresolved friction logs.</div>
+        </div>
+      </section>
+    </div>
   </main>
 
   <!-- AST REPOMAP MODAL -->

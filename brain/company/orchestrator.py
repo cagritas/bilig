@@ -728,6 +728,7 @@ class CompanyOrchestrator:
             # 4. Principal Reviewer (with up to 1 revision loop if rejected)
             verdict, diff_txt = await self._run_review_once(mission_id, handle, shared_prefix, arch_spec, report)
             if not verdict.approved:
+                had_initial_blockers = list(verdict.blocking_issues)
                 feedback = format_review_issues_feedback(verdict.blocking_issues, verdict.summary_tr)
                 await self._set_mission_state(mission_id, status="coding")
                 await self._emit_stage(mission_id, "coding", "REVİZYON // DENETÇİ BULGULARI DÜZELTİLİYOR")
@@ -753,6 +754,14 @@ class CompanyOrchestrator:
                 if not report.passed:
                     raise RuntimeError("Revizyon sonrasi QA dogrulamasi basarisiz oldu.")
                 verdict, diff_txt = await self._run_review_once(mission_id, handle, shared_prefix, arch_spec, report)
+                if verdict.approved and self._hippocampus and had_initial_blockers:
+                    first = had_initial_blockers[0]
+                    await self._hippocampus.record_engineering_lesson(
+                        project_slug=proj["slug"],
+                        error_signature=f"reviewer:{first.file or 'diff'}",
+                        root_cause_tr=first.detail_tr or verdict.summary_tr[:400],
+                        fix_pattern_tr=f"Denetci revizyonu ile giderildi ({verdict.score}/100): {verdict.summary_tr[:400]}",
+                    )
 
             await self._wt.commit_all(handle, f"feat(company): {mem.title}")
             diff_txt = await self._wt.collect_unified_diff(handle)

@@ -143,6 +143,41 @@ MCP_TOOLS: list[dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "company_autonomy_analytics",
+        "description": "Retrieve local autonomy percentage, engineering lessons count/hits, knowledge cache stats, and open frictions.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "company_run_nightly_rnd",
+        "description": "Run an autonomous Nightly R&D scan across registered projects (test gaps, lint/test fixes) into isolated jarvis/nightly-* branches.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_slug": {"type": "string", "description": "Optional single project slug to scan."},
+                "force": {"type": "boolean", "description": "Bypass thermal/busy idle guard (default true)."},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "company_review_nightly",
+        "description": "List recent Nightly R&D candidate runs, or approve (--no-ff merge) / dismiss a specific run_id.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "run_id": {"type": "string", "description": "Nightly R&D run UUID; omit to list candidates."},
+                "approved": {"type": "boolean", "description": "True to merge jarvis/nightly-* into base branch, False to discard."},
+                "reason": {"type": "string", "description": "Optional approval or dismissal note."},
+                "limit": {"type": "integer", "description": "Max runs when listing (default 15)."},
+            },
+            "additionalProperties": False,
+        },
+    },
 ]
 
 MCP_RESOURCES: list[dict[str, Any]] = [
@@ -162,6 +197,12 @@ MCP_RESOURCES: list[dict[str, Any]] = [
         "uri": "jarvis://company/missions",
         "name": "Recent DevCompany Missions",
         "description": "Status summary of recent autonomous software company missions.",
+        "mimeType": "application/json",
+    },
+    {
+        "uri": "jarvis://company/autonomy",
+        "name": "Local Autonomy & Self-Learning Analytics",
+        "description": "Live local autonomy percentage, engineering lessons, knowledge cache, and nightly R&D stats.",
         "mimeType": "application/json",
     },
 ]
@@ -305,6 +346,30 @@ class JarvisMcpServer:
             }
             return await self._req("POST", "/v1/memory/graph", json_body=payload_mem)
 
+        if name == "company_autonomy_analytics":
+            return await self._req("GET", "/v1/company/autonomy")
+
+        if name == "company_run_nightly_rnd":
+            return await self._req(
+                "POST",
+                "/v1/company/nightly/run",
+                json_body={
+                    "project_slug": str(args["project_slug"]).strip() if args.get("project_slug") else None,
+                    "force": bool(args.get("force", True)),
+                },
+            )
+
+        if name == "company_review_nightly":
+            run_id = str(args.get("run_id", "")).strip()
+            if run_id and "approved" in args:
+                return await self._req(
+                    "POST",
+                    f"/v1/company/nightly/{run_id}/review",
+                    json_body={"approved": bool(args["approved"]), "reason": args.get("reason")},
+                )
+            limit = max(1, min(100, int(args.get("limit", 15))))
+            return await self._req("GET", "/v1/company/nightly/runs", params={"limit": limit})
+
         raise KeyError(f"Unknown MCP tool: {name}")
 
     async def _read_resource(self, uri: str) -> dict[str, Any]:
@@ -314,6 +379,8 @@ class JarvisMcpServer:
             data = await self._req("GET", "/v1/company/projects")
         elif uri == "jarvis://company/missions":
             data = await self._req("GET", "/v1/company/missions", params={"limit": 20})
+        elif uri == "jarvis://company/autonomy":
+            data = await self._req("GET", "/v1/company/autonomy")
         else:
             raise KeyError(f"Unknown resource URI: {uri}")
         return {

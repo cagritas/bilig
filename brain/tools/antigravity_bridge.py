@@ -66,11 +66,24 @@ async def _handle_antigravity_escalation(args: dict[str, Any], ctx: ToolContext)
             "hint": "Antigravity CLI oturum acilmamis veya bulut kotasi/kimlik dogrulamasi eksik olabilir.",
         }
 
+    output_text = "".join(chunks).strip()
+    if ctx.hippocampus and ctx.settings.enable_knowledge_distill and output_text:
+        try:
+            await ctx.hippocampus.save_knowledge_cache(
+                topic=task_spec[:120],
+                query_text=task_spec,
+                summary_tr=output_text[:4000],
+                source_engine="antigravity-sdk",
+                ttl_days=ctx.settings.knowledge_cache_ttl_days,
+            )
+        except Exception:
+            pass
+
     return {
         "status": "completed",
         "thoughts_count": len(thoughts),
         "tool_calls": tool_events,
-        "output": "".join(chunks),
+        "output": output_text,
     }
 
 

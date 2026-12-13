@@ -832,3 +832,227 @@ class Hippocampus:
             }
             for r in rows
         ]
+
+    async def list_engineering_lessons(
+        self,
+        project_slug: str | None = None,
+        limit: int = 30,
+    ) -> list[dict[str, Any]]:
+        """List stored self-learning engineering lessons ordered by hit frequency and recency."""
+        pool = self._require_pool()
+        async with pool.acquire() as conn:
+            rows = await conn.fetch(
+                """
+                SELECT id, project_slug, error_signature, root_cause_tr, fix_pattern_tr, hit_count, created_at
+                FROM engineering_lessons
+                WHERE ($1::text IS NULL OR project_slug = $1)
+                ORDER BY hit_count DESC, created_at DESC
+                LIMIT $2
+                """,
+                project_slug,
+                max(1, min(100, limit)),
+            )
+        return [
+            {
+                "id": str(r["id"]),
+                "project_slug": r["project_slug"],
+                "error_signature": r["error_signature"],
+                "root_cause_tr": r["root_cause_tr"],
+                "fix_pattern_tr": r["fix_pattern_tr"],
+                "hit_count": int(r["hit_count"]),
+                "created_at": r["created_at"].astimezone(UTC).isoformat(),
+            }
+            for r in rows
+        ]
+
+    async def list_unresolved_frictions(self, limit: int = 20) -> list[dict[str, Any]]:
+        """Return open friction_logs entries not yet resolved by Nightly Growth Mode."""
+        pool = self._require_pool()
+        async with pool.acquire() as conn:
+            rows = await conn.fetch(
+                """
+                SELECT id, trigger_prompt, failure_type, diagnostic_context, logged_at
+                FROM friction_logs
+                WHERE resolved_by_growth = FALSE
+                ORDER BY logged_at DESC
+                LIMIT $1
+                """,
+                max(1, min(100, limit)),
+            )
+        return [
+            {
+                "id": int(r["id"]),
+                "trigger_prompt": r["trigger_prompt"],
+                "failure_type": r["failure_type"],
+                "diagnostic_context": self._decode_json_val(r["diagnostic_context"], {}),
+                "logged_at": r["logged_at"].astimezone(UTC).isoformat(),
+            }
+            for r in rows
+        ]
+
+    async def mark_frictions_resolved(self, friction_ids: list[int]) -> int:
+        """Mark resolved_by_growth = TRUE for the supplied friction_logs row IDs."""
+        clean_ids = [int(fid) for fid in friction_ids if fid is not None]
+        if not clean_ids:
+            return 0
+        pool = self._require_pool()
+        async with pool.acquire() as conn:
+            res = await conn.execute(
+                "UPDATE friction_logs SET resolved_by_growth = TRUE WHERE id = ANY($1::bigint[])",
+                clean_ids,
+            )
+        try:
+            return int(str(res).split()[-1])
+        except Exception:
+            return len(clean_ids)
+
+    async def create_nightly_run(
+        self,
+        *,
+        project_slug: str | None,
+        trigger_source: str,
+        finding_kind: str,
+        title: str,
+        status: str = "running",
+        friction_ids: list[int] | None = None,
+    ) -> str:
+        """Insert a nightly_rnd_runs row and return its UUID."""
+        pool = self._require_pool()
+        rid = uuid.uuid4()
+        async with pool.acquire() as conn:
+            await conn.execute(
+                """
+                INSERT INTO nightly_rnd_runs (
+                    id, project_slug, trigger_source, finding_kind, title, status, friction_ids
+                )
+                VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)
+                """,
+                rid,
+                project_slug,
+                trigger_source,
+                finding_kind,
+                title[:200],
+                status,
+                json.dumps(friction_ids or []),
+            )
+        return str(rid)
+
+    async def update_nightly_run(self, run_id: str, **fields: Any) -> None:
+        """Update allowed columns on nightly_rnd_runs."""
+        allowed = {
+            "finding_kind",
+            "title",
+            "summary_tr",
+            "branch_name",
+            "diff_preview",
+            "verification_passed",
+            "status",
+            "friction_ids",
+            "diagnostics",
+        }
+        updates = {k: v for k, v in fields.items() if k in allowed}
+        if not updates:
+            return
+        pool = self._require_pool()
+        set_clauses: list[str] = ["updated_at = NOW()"]
+        params: list[Any] = [uuid.UUID(run_id)]
+        idx = 2
+        for col, val in updates.items():
+            if col in {"friction_ids", "diagnostics"}:
+                set_clauses.append(f"{col} = ${idx}::jsonb")
+                params.append(json.dumps(val, ensure_ascii=False))
+            else:
+                set_clauses.append(f"{col} = ${idx}")
+                params.append(val)
+            idx += 1
+        sql = f"UPDATE nightly_rnd_runs SET {', '.join(set_clauses)} WHERE id = $1"
+        async with pool.acquire() as conn:
+            await conn.execute(sql, *params)
+
+    def _row_to_nightly_dict(self, r: asyncpg.Record) -> dict[str, Any]:
+        return {
+            "id": str(r["id"]),
+            "project_slug": r["project_slug"],
+            "trigger_source": r["trigger_source"],
+            "finding_kind": r["finding_kind"],
+            "title": r["title"],
+            "summary_tr": r["summary_tr"],
+            "branch_name": r["branch_name"],
+            "diff_preview": r["diff_preview"],
+            "verification_passed": bool(r["verification_passed"]),
+            "status": r["status"],
+            "friction_ids": self._decode_json_val(r["friction_ids"], []),
+            "diagnostics": self._decode_json_val(r["diagnostics"], {}),
+            "created_at": r["created_at"].astimezone(UTC).isoformat(),
+            "updated_at": r["updated_at"].astimezone(UTC).isoformat(),
+        }
+
+    async def get_nightly_run(self, run_id: str) -> dict[str, Any] | None:
+        pool = self._require_pool()
+        async with pool.acquire() as conn:
+            r = await conn.fetchrow("SELECT * FROM nightly_rnd_runs WHERE id = $1", uuid.UUID(run_id))
+        if not r:
+            return None
+        return self._row_to_nightly_dict(r)
+
+    async def list_nightly_runs(self, limit: int = 20) -> list[dict[str, Any]]:
+        pool = self._require_pool()
+        async with pool.acquire() as conn:
+            rows = await conn.fetch(
+                "SELECT * FROM nightly_rnd_runs ORDER BY created_at DESC LIMIT $1",
+                max(1, min(100, limit)),
+            )
+        return [self._row_to_nightly_dict(r) for r in rows]
+
+    async def get_autonomy_analytics(self) -> dict[str, Any]:
+        """Compute local-autonomy ratio and compounding memory telemetry across PostgreSQL tables."""
+        pool = self._require_pool()
+        async with pool.acquire() as conn:
+            row = await conn.fetchrow(
+                """
+                SELECT
+                    (SELECT COUNT(*) FROM messages WHERE role = 'assistant') AS assistant_turns,
+                    (SELECT COUNT(*) FROM audit_trail
+                     WHERE tool_name IN ('ask_gemini_cli', 'escalate_to_antigravity')
+                       AND decision IN ('auto_allowed', 'approved')) AS cloud_calls,
+                    (SELECT COUNT(*) FROM audit_trail
+                     WHERE tool_name NOT IN ('ask_gemini_cli', 'escalate_to_antigravity')
+                       AND decision IN ('auto_allowed', 'approved')) AS local_tool_calls,
+                    (SELECT COUNT(*) FROM engineering_lessons) AS lessons_count,
+                    (SELECT COALESCE(SUM(hit_count), 0) FROM engineering_lessons) AS lesson_hits,
+                    (SELECT COUNT(*) FROM knowledge_cache) AS cache_entries,
+                    (SELECT COALESCE(SUM(hit_count), 0) FROM knowledge_cache) AS cache_hits,
+                    (SELECT COUNT(*) FROM procedural_playbooks) AS playbooks_count,
+                    (SELECT COALESCE(SUM(success_count), 0) FROM procedural_playbooks) AS playbook_successes,
+                    (SELECT COUNT(*) FROM friction_logs WHERE resolved_by_growth = FALSE) AS open_frictions,
+                    (SELECT COUNT(*) FROM friction_logs WHERE resolved_by_growth = TRUE) AS resolved_frictions,
+                    (SELECT COUNT(*) FROM company_missions) AS missions_total,
+                    (SELECT COUNT(*) FROM company_missions WHERE status = 'merged') AS missions_merged,
+                    (SELECT COALESCE(ROUND(AVG(review_score)::numeric, 1), 0)
+                     FROM company_missions WHERE review_score IS NOT NULL) AS avg_review_score,
+                    (SELECT COUNT(*) FROM nightly_rnd_runs WHERE status = 'candidate_ready') AS nightly_ready
+                """
+            )
+        assistant_turns = int(row["assistant_turns"] or 0)
+        cloud_calls = int(row["cloud_calls"] or 0)
+        missions_total = int(row["missions_total"] or 0)
+        denom = max(1, assistant_turns + missions_total)
+        autonomy_pct = 100.0 if cloud_calls == 0 else round(100.0 * max(0, denom - cloud_calls) / denom, 2)
+        return {
+            "local_autonomy_pct": autonomy_pct,
+            "assistant_turns": assistant_turns,
+            "cloud_calls": cloud_calls,
+            "local_tool_calls": int(row["local_tool_calls"] or 0),
+            "lessons_count": int(row["lessons_count"] or 0),
+            "lesson_hits": int(row["lesson_hits"] or 0),
+            "cache_entries": int(row["cache_entries"] or 0),
+            "cache_hits": int(row["cache_hits"] or 0),
+            "playbooks_count": int(row["playbooks_count"] or 0),
+            "playbook_successes": int(row["playbook_successes"] or 0),
+            "open_frictions": int(row["open_frictions"] or 0),
+            "resolved_frictions": int(row["resolved_frictions"] or 0),
+            "missions_total": missions_total,
+            "missions_merged": int(row["missions_merged"] or 0),
+            "avg_review_score": float(row["avg_review_score"] or 0.0),
+            "nightly_ready": int(row["nightly_ready"] or 0),
+        }

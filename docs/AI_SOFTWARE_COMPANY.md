@@ -61,3 +61,13 @@ Executed completely offline on `Qwen3-Coder-30B-A3B` + `Qwen3-1.7B` against an i
 | `194.7s` | `qa_fixing (round 1)` -> `reviewing` | `ruff check --fix`, `ruff check`, and `pytest` inside `--unshare-net` `bwrap` passed on first verification pass |
 | `238.9s` | `awaiting_ceo` | Principal Reviewer scored **`92 / 100`** (`5,771 B` unified diff) |
 | **`239.4s`** | **`merged`** | CEO Gate approved `--no-ff` merge to `main`; post-merge `ruff check` & `pytest -v` (**`5/5` passed in `0.02s`**) |
+
+---
+
+## 5. Self-Learning Memory & Autonomous Nightly R&D (`v5.2.0`)
+
+Beyond interactive DevCompany missions, [`nightly_rnd.py`](../brain/company/nightly_rnd.py) runs an idle- and thermal-guarded (`CPU < 58°C`, zero active missions) overnight improvement loop across registered projects:
+
+1. **AST Gap & Friction Scan:** Scans baseline `ruff`/`pytest`, detects untested public Python functions/classes via `scan_repository_gaps()`, and reads unresolved `friction_logs`.
+2. **Isolated Branch Prototyping:** Generates minimal unit tests or bugfixes inside `jarvis/nightly-*` worktrees and verifies them under `bwrap --unshare-net` (discarding any branch whose verification fails).
+3. **Stateless Morning CEO Review & Autonomy Telemetry:** Unmounts worktree directories while retaining verified `jarvis/nightly-*` branches in `nightly_rnd_runs` for one-click `--no-ff` merge or dismissal in `/studio` Tab 3 or `jarvis-mcp`, paired with `GET /v1/company/autonomy` tracking `local_autonomy_pct`, `engineering_lessons`, `knowledge_cache`, and `procedural_playbooks`.

@@ -787,3 +787,62 @@ tbody tr:last-child td {
   align-items: center;
   margin-bottom: 10px;
 }
+
+/* TAB 3: SELF-LEARNING & NIGHTLY R&D */
+.growth-wrap {
+  padding: 14px 20px 28px;
+}
+
+.kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.kpi-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 11px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.kpi-k {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
+.kpi-v {
+  font-family: var(--mono);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.kpi-v.accent {
+  color: #6ee7b7;
+}
+
+.growth-grid {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 14px;
+  align-items: start;
+}
+
+@media (max-width: 1080px) {
+  .growth-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.nightly-card-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}

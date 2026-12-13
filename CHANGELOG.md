@@ -8,8 +8,24 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
-### Planned (Phase 6)
-- Compounding `engineering_lessons` analytics and autonomous nightly R&D (`v5.2.0`).
+### Planned
+- USB camera presence perception (`MediaPipe` + `InsightFace` Privacy Shield), Samsung Galaxy Note 3 IR room automation, and Home Assistant MQTT bridge.
+
+---
+
+## [5.2.0] - 2026-12-13
+
+Self-Learning Engineering Memory, Local Autonomy Analytics & Autonomous Nightly R&D
+
+### Added
+- **Autonomous Nightly R&D Engine** ([`brain/company/nightly_rnd.py`](brain/company/nightly_rnd.py), [`brain/company/worktree_sandbox.py`](brain/company/worktree_sandbox.py)):
+  - Enforces thermal & busy idle guards (`CPU < 58°C` and zero active DevCompany missions when scheduled; supports on-demand runs with `force=True`).
+  - Uses AST gap scanning (`scan_repository_gaps`) to find untested public Python modules alongside baseline lint/test failures and open `friction_logs`, prototyping verified unit tests or minimal fixes inside isolated `jarvis/nightly-*` branches (`bwrap --unshare-net`).
+  - Automatically cleans temporary worktree mounts while retaining passing `jarvis/nightly-*` branches in PostgreSQL (`nightly_rnd_runs`) for one-click `--no-ff` CEO merge or dismissal (`POST /v1/company/nightly/{run_id}/review`), and deletes failing prototypes cleanly.
+- **Compounding Self-Learning Memory & Local Autonomy Telemetry** ([`brain/memory/schema.sql`](brain/memory/schema.sql), [`brain/memory/hippocampus.py`](brain/memory/hippocampus.py), [`brain/company/orchestrator.py`](brain/company/orchestrator.py), [`brain/tools/antigravity_bridge.py`](brain/tools/antigravity_bridge.py)):
+  - Added `GET /v1/company/autonomy`, `GET /v1/company/lessons`, `GET/POST /v1/company/nightly/*`, resolved Principal Reviewer blocker learning into `engineering_lessons`, and cloud-to-local answer distillation from `escalate_to_antigravity` into `knowledge_cache`.
+- **`/studio` Tab 3 & Expanded `jarvis-mcp` (`12` Tools, `4` Resources)** ([`brain/studio/`](brain/studio/), [`brain/mcp/jarvis_mcp_server.py`](brain/mcp/jarvis_mcp_server.py)): Added the `Self-Learning & Nightly R&D` tab (Local Autonomy % KPIs, candidate diff reviewer, `engineering_lessons`, `friction_logs`) plus `company_autonomy_analytics`, `company_run_nightly_rnd`, `company_review_nightly`, and `jarvis://company/autonomy`.
+- **Automated Phase 6 Test Suite** ([`brain/tests/test_nightly_rnd_and_autonomy.py`](brain/tests/test_nightly_rnd_and_autonomy.py)): Verified AST gap detection, thermal/busy guards, real worktree + `bwrap` Nightly R&D test-gap candidate generation + stateless `--no-ff` merge, failing prototype branch cleanup, and autonomy/MCP integration.
 
 ---
 

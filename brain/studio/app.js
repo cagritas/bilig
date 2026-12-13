@@ -135,6 +135,17 @@
       sel.value = prevSel;
     }
 
+    const growthSel = el("growth-project-select");
+    if (growthSel) {
+      const prevG = growthSel.value;
+      growthSel.innerHTML =
+        `<option value="">All Registered Projects (up to 3)</option>` +
+        state.projects.map((p) => `<option value="${escapeHtml(p.slug)}">${escapeHtml(p.slug)}</option>`).join("");
+      if (prevG && state.projects.some((p) => p.slug === prevG)) {
+        growthSel.value = prevG;
+      }
+    }
+
     wrap.querySelectorAll(".btn-repomap").forEach((btn) => {
       btn.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -370,7 +381,9 @@
     } else if (t === "company.stage") {
       const stage = p.stage || "";
       el("live-stage-text").textContent = `${stage.toUpperCase()} — ${p.label_tr || ""}`;
-      if (state.selectedMissionId && p.mission_id === state.selectedMissionId) {
+      if (stage.startsWith("nightly")) {
+        refreshGrowthTab();
+      } else if (state.selectedMissionId && p.mission_id === state.selectedMissionId) {
         selectMission(state.selectedMissionId);
       } else {
         refreshMissions(true);
@@ -442,6 +455,122 @@
     }
   }
 
+  function formatDiffHtml(diffText) {
+    return diffText
+      .split("\n")
+      .map((line) => {
+        const safe = escapeHtml(line);
+        if (line.startsWith("diff --git") || line.startsWith("+++") || line.startsWith("---")) {
+          return `<span class="diff-line-file">${safe}</span>`;
+        }
+        if (line.startsWith("@@")) {
+          return `<span class="diff-line-hunk">${safe}</span>`;
+        }
+        if (line.startsWith("+")) {
+          return `<span class="diff-line-add">${safe}</span>`;
+        }
+        if (line.startsWith("-")) {
+          return `<span class="diff-line-del">${safe}</span>`;
+        }
+        return safe;
+      })
+      .join("\n");
+  }
+
+  async function refreshGrowthTab() {
+    try {
+      const [autoRes, runsRes] = await Promise.all([
+        apiFetch("/v1/company/autonomy"),
+        apiFetch("/v1/company/nightly/runs?limit=15"),
+      ]);
+      const a = autoRes.analytics || {};
+      el("kpi-autonomy").textContent = `${a.local_autonomy_pct ?? 100}%`;
+      el("kpi-lessons").textContent = `${a.lessons_count ?? 0} (${a.lesson_hits ?? 0} hits)`;
+      el("kpi-cache").textContent = `${a.cache_entries ?? 0} (${a.cache_hits ?? 0} hits)`;
+      el("kpi-playbooks").textContent = `${a.playbooks_count ?? 0}`;
+      el("kpi-frictions").textContent = `${a.open_frictions ?? 0} / ${a.resolved_frictions ?? 0}`;
+      el("kpi-nightly-ready").textContent = `${a.nightly_ready ?? 0}`;
+
+      const lessons = autoRes.lessons || [];
+      el("lessons-list").innerHTML = lessons.length
+        ? lessons
+            .map(
+              (ls) => `
+            <div class="card">
+              <div class="card-top">
+                <span class="card-title mono">${escapeHtml(ls.error_signature)}</span>
+                <span class="status-badge status-done">Hits: ${escapeHtml(ls.hit_count)}</span>
+              </div>
+              <div class="muted-text">${escapeHtml(ls.root_cause_tr)}</div>
+              <div>${escapeHtml(ls.fix_pattern_tr)}</div>
+            </div>`
+            )
+            .join("")
+        : `<div class="empty-note">No engineering lessons recorded yet.</div>`;
+
+      const frictions = autoRes.frictions || [];
+      el("frictions-list").innerHTML = frictions.length
+        ? frictions
+            .map(
+              (fr) => `
+            <div class="card">
+              <div class="card-top">
+                <span class="card-title mono">#${escapeHtml(fr.id)} · ${escapeHtml(fr.failure_type)}</span>
+              </div>
+              <div class="muted-text">${escapeHtml(fr.trigger_prompt)}</div>
+            </div>`
+            )
+            .join("")
+        : `<div class="empty-note">Zero unresolved friction logs.</div>`;
+
+      const runs = runsRes.runs || [];
+      el("nightly-runs-list").innerHTML = runs.length
+        ? runs
+            .map((r) => {
+              const ready = r.status === "candidate_ready";
+              const badgeCls = r.status === "candidate_ready" ? "awaiting_ceo" : r.status === "merged" ? "merged" : r.status === "failed" ? "failed" : "queued";
+              const actions = ready
+                ? `<div class="nightly-card-actions">
+                    <button type="button" class="btn btn-sm btn-success btn-nightly-review" data-id="${escapeHtml(r.id)}" data-ok="true">Approve &amp; Merge (--no-ff)</button>
+                    <button type="button" class="btn btn-sm btn-danger btn-nightly-review" data-id="${escapeHtml(r.id)}" data-ok="false">Dismiss</button>
+                  </div>`
+                : "";
+              const diffHtml = r.diff_preview ? `<pre class="diff-viewer small">${formatDiffHtml(r.diff_preview)}</pre>` : "";
+              return `
+              <div class="card">
+                <div class="card-top">
+                  <span class="card-title">${escapeHtml(r.title)}</span>
+                  <span class="status-badge status-${badgeCls}">${escapeHtml(r.finding_kind)} · ${escapeHtml(r.status)}</span>
+                </div>
+                <div class="card-sub mb-8">${escapeHtml(r.project_slug || "-")} · ${escapeHtml(r.branch_name || "no-branch")}</div>
+                <div class="muted-text mb-8">${escapeHtml(r.summary_tr || "")}</div>
+                ${diffHtml}
+                ${actions}
+              </div>`;
+            })
+            .join("")
+        : `<div class="empty-note">No nightly R&amp;D runs yet.</div>`;
+
+      el("nightly-runs-list")
+        .querySelectorAll(".btn-nightly-review")
+        .forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            try {
+              await apiFetch(`/v1/company/nightly/${encodeURIComponent(btn.dataset.id)}/review`, {
+                method: "POST",
+                body: JSON.stringify({ approved: btn.dataset.ok === "true", source_channel: "studio" }),
+              });
+              await refreshGrowthTab();
+            } catch (err) {
+              alert(err.message);
+            }
+          });
+        });
+    } catch (err) {
+      console.debug("Growth refresh error:", err.message);
+    }
+  }
+
   function bindEvents() {
     // Tabs
     document.querySelectorAll(".tab-btn").forEach((btn) => {
@@ -451,7 +580,32 @@
         document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
         el("tab-company").classList.toggle("hidden", target !== "company");
         el("tab-brain").classList.toggle("hidden", target !== "brain");
+        el("tab-growth").classList.toggle("hidden", target !== "growth");
+        if (target === "growth") {
+          refreshGrowthTab();
+        }
       });
+    });
+
+    el("btn-refresh-growth")?.addEventListener("click", refreshGrowthTab);
+    el("nightly-run-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = el("btn-run-nightly");
+      btn.disabled = true;
+      btn.textContent = "Scanning...";
+      try {
+        const slug = el("growth-project-select").value || null;
+        await apiFetch("/v1/company/nightly/run", {
+          method: "POST",
+          body: JSON.stringify({ project_slug: slug, force: true }),
+        });
+        await refreshGrowthTab();
+      } catch (err) {
+        alert(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Run Nightly R&D Scan Now";
+      }
     });
 
     // HUD Quick Buttons
@@ -659,7 +813,7 @@
     initTokenFromUrlOrStorage();
     bindEvents();
     connectWebSocket();
-    await Promise.all([refreshHealth(), refreshProjects(), refreshMissions()]);
+    await Promise.all([refreshHealth(), refreshProjects(), refreshMissions(), refreshGrowthTab()]);
     state.pollTimer = setInterval(refreshHealth, 12000);
   }
 

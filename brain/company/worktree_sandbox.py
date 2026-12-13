@@ -263,6 +263,7 @@ class WorktreeManager:
         mission_id: str,
         slug: str,
         base_branch: str | None = None,
+        branch_prefix: str = "jarvis",
     ) -> WorktreeHandle:
         """Create an isolated git branch and worktree directory for a single mission."""
         repo = repo_path.resolve()
@@ -277,7 +278,10 @@ class WorktreeManager:
             if wt_path.exists():
                 shutil.rmtree(wt_path, ignore_errors=True)
 
-        branch_name = f"jarvis/{short_id}-{_slugify(slug)}"
+        if branch_prefix == "jarvis/nightly":
+            branch_name = f"jarvis/nightly-{_slugify(slug)}-{short_id}"
+        else:
+            branch_name = f"{branch_prefix}/{short_id}-{_slugify(slug)}"
         await self._run_git(repo, ["branch", "-D", branch_name])
         rc, out, err = await self._run_git(
             repo,
@@ -446,27 +450,60 @@ class WorktreeManager:
         _, sha, _ = await self._run_git(handle.worktree_path, ["rev-parse", "HEAD"])
         return sha.strip()
 
-    async def merge_into_base(self, handle: WorktreeHandle, commit_message: str | None = None) -> dict[str, Any]:
-        """Merge verified mission branch into base branch with --no-ff and clean up worktree."""
-        await self.commit_all(handle, commit_message or f"feat(company): mission {handle.mission_id[:8]}")
-        await self._ensure_git_identity(handle.repo_path)
-        rc_co, out_co, err_co = await self._run_git(handle.repo_path, ["checkout", handle.base_branch])
+    async def _checkout_and_merge_no_ff(
+        self,
+        repo_path: Path,
+        branch_name: str,
+        base_branch: str,
+        commit_message: str,
+    ) -> dict[str, Any]:
+        await self._ensure_git_identity(repo_path)
+        rc_co, out_co, err_co = await self._run_git(repo_path, ["checkout", base_branch])
         if rc_co != 0:
-            raise RuntimeError(f"Hedef dala gecilemedi ({handle.base_branch}): {err_co or out_co}")
+            raise RuntimeError(f"Hedef dala gecilemedi ({base_branch}): {err_co or out_co}")
 
-        msg = commit_message or f"Merge {handle.branch_name} into {handle.base_branch}"
-        rc_m, out_m, err_m = await self._run_git(handle.repo_path, ["merge", "--no-ff", handle.branch_name, "-m", msg])
+        rc_m, out_m, err_m = await self._run_git(repo_path, ["merge", "--no-ff", branch_name, "-m", commit_message])
         if rc_m != 0:
             raise RuntimeError(f"Git merge hatasi: {err_m or out_m}")
 
-        _, head_sha, _ = await self._run_git(handle.repo_path, ["rev-parse", "HEAD"])
-        await self.cleanup_worktree(handle, delete_branch=False)
+        _, head_sha, _ = await self._run_git(repo_path, ["rev-parse", "HEAD"])
         return {
             "status": "merged",
-            "base_branch": handle.base_branch,
-            "merged_branch": handle.branch_name,
+            "base_branch": base_branch,
+            "merged_branch": branch_name,
             "commit_sha": head_sha.strip(),
         }
+
+    async def merge_into_base(self, handle: WorktreeHandle, commit_message: str | None = None) -> dict[str, Any]:
+        """Merge verified mission branch into base branch with --no-ff and clean up worktree."""
+        await self.commit_all(handle, commit_message or f"feat(company): mission {handle.mission_id[:8]}")
+        res = await self._checkout_and_merge_no_ff(
+            handle.repo_path,
+            handle.branch_name,
+            handle.base_branch,
+            commit_message or f"Merge {handle.branch_name} into {handle.base_branch}",
+        )
+        await self.cleanup_worktree(handle, delete_branch=False)
+        return res
+
+    async def merge_existing_branch(
+        self,
+        repo_path: Path,
+        branch_name: str,
+        base_branch: str = "main",
+        commit_message: str | None = None,
+    ) -> dict[str, Any]:
+        """Statelessly --no-ff merge a previously committed candidate branch into base_branch."""
+        return await self._checkout_and_merge_no_ff(
+            repo_path.resolve(),
+            branch_name,
+            base_branch,
+            commit_message or f"Merge {branch_name} into {base_branch}",
+        )
+
+    async def delete_branch(self, repo_path: Path, branch_name: str) -> None:
+        """Delete a candidate branch cleanly after dismissal."""
+        await self._run_git(repo_path.resolve(), ["branch", "-D", branch_name])
 
     async def cleanup_worktree(self, handle: WorktreeHandle, delete_branch: bool = False) -> None:
         """Remove worktree directory cleanly without disturbing base repo."""

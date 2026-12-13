@@ -101,6 +101,12 @@ class BrainSettings(BaseSettings):
     company_min_review_score: int = 85
     company_ceo_timeout_s: float = 86400.0
 
+    # Phase 6 (v5.2.0): Self-Learning Memory & Autonomous Nightly R&D
+    enable_nightly_rnd: bool = True
+    nightly_rnd_hour_utc: int = 1
+    nightly_max_cpu_temp_c: float = 58.0
+    nightly_check_interval_s: float = 900.0
+
 
 def ensure_hmac_secret(secret_path: Path) -> bytes:
     """Load or create a persistent 32-byte HMAC secret with 0600 permissions."""

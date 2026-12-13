@@ -58,7 +58,7 @@ This roadmap tracks every phase from raw laptop teardown and 3D CAD fabrication 
 - [x] **Code Intelligence & Isolated Sandbox Tools (`v4.6.0`):** AST Repo-Map generator (`code_intel`), `ripgrep` code search, `git worktree` isolated task branches, and network-disabled `bwrap --unshare-net` lint/test verification (`pytest`, `ruff`, `mypy`)
 - [x] **JARVIS DevCompany Multi-Agent Orchestrator (`v5.0.0`, `brain/company/`):** PostgreSQL-backed persistent jobs (`Architect → Parallel Coders [2 slots] → 1.7B Analyst + QA Auto-Fix Loop [<=4 rounds] → Principal Reviewer → CEO Merge Gate`) driven 100% locally with compounding `engineering_lessons` and live Alcatel HUD state mirroring
 - [x] **Phase 5 (`v5.1.0`) Active Bridges:** `/studio` Web Mission Control UI ([`brain/studio/`](brain/studio/)) + MacBook IDE `stdio` MCP server (`jarvis-mcp`, [`brain/mcp/`](brain/mcp/)) + OpenAI-compatible local model gateway ([`brain/api/openai_gateway.py`](brain/api/openai_gateway.py)) — documented in [`docs/STUDIO_AND_MCP.md`](docs/STUDIO_AND_MCP.md)
-- [ ] **Parametric CAD (`build123d`) & Nightly Growth Mode (`v5.2.0`)**
+- [x] **Parametric CAD (`build123d`) & Nightly Growth Mode (`v5.2.0`)**
 
 ---
 
@@ -68,5 +68,6 @@ This roadmap tracks every phase from raw laptop teardown and 3D CAD fabrication 
 
 ---
 
-## Phase 6: Autonomous Nightly Growth Mode *(Planned)*
-- [ ] Analyze `friction_logs` failures overnight, prototype new verified tools/skills in isolated `growth/*` branches, and present passing candidates for review
+## Phase 6: Autonomous Nightly Growth Mode & Self-Learning Analytics *(Completed in `v5.2.0`)*
+- [x] Analyze `friction_logs`, baseline lint/tests, and AST untested-symbol gaps overnight (`CPU < 58°C` thermal & idle guard), prototyping verified fixes/unit tests in isolated `jarvis/nightly-*` Git branches ([`brain/company/nightly_rnd.py`](brain/company/nightly_rnd.py))
+- [x] Present passing `--unshare-net` `bwrap` candidates with diffs for morning CEO `--no-ff` merge or dismissal via `/studio` Tab 3 and `jarvis-mcp`, alongside compounding `engineering_lessons`, cloud-to-local distillation, and live `local_autonomy_pct` analytics (`/v1/company/autonomy`)

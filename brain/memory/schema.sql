@@ -161,3 +161,27 @@ CREATE TABLE IF NOT EXISTS engineering_lessons (
 
 CREATE INDEX IF NOT EXISTS idx_engineering_lessons_hnsw
     ON engineering_lessons USING hnsw (embedding vector_cosine_ops);
+
+-- Phase 6 (v5.2.0): Autonomous Nightly R&D & Growth Candidates
+CREATE TABLE IF NOT EXISTS nightly_rnd_runs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    project_slug TEXT NULL REFERENCES company_projects(slug) ON DELETE SET NULL,
+    trigger_source TEXT NOT NULL DEFAULT 'scheduled',
+    finding_kind TEXT NOT NULL CHECK (finding_kind IN ('lint_fix', 'test_failure', 'test_gap', 'friction_fix', 'clean')),
+    title TEXT NOT NULL,
+    summary_tr TEXT NOT NULL DEFAULT '',
+    branch_name TEXT NOT NULL DEFAULT '',
+    diff_preview TEXT NOT NULL DEFAULT '',
+    verification_passed BOOLEAN NOT NULL DEFAULT FALSE,
+    status TEXT NOT NULL CHECK (status IN (
+        'running', 'candidate_ready', 'no_action_needed',
+        'merged', 'dismissed', 'skipped_busy', 'failed'
+    )),
+    friction_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+    diagnostics JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_nightly_rnd_runs_created
+    ON nightly_rnd_runs (created_at DESC);

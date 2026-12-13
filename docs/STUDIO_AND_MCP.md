@@ -2,8 +2,8 @@
 
 `v5.1.0` adds three daily-use interfaces on top of the local Dual-LLM Brain and 5-agent DevCompany orchestrator:
 
-1. **`/studio` Web Mission Control** — Browser dashboard for launching and monitoring 5-agent software missions, inspecting AST RepoMaps and unified git diffs, approving/rejecting merges in one click, and querying `pgvector` temporal memory.
-2. **MacBook / Workstation `stdio` MCP Server (`jarvis-mcp`)** — Exposes JARVIS Brain, DevCompany, AST RepoMap, and Memory tools directly inside AI coding IDEs (Antigravity, Cursor, Claude Code, VS Code).
+1. **`/studio` Web Mission Control** — Browser dashboard with 3 tabs: **Software Company** (missions, AST RepoMaps, diffs, 1-click CEO merge), **Brain Console & Memory** (`pgvector` recall/remember), and **Self-Learning & Nightly R&D** (`local_autonomy_pct` KPIs, `engineering_lessons`, `friction_logs`, and `jarvis/nightly-*` candidate diff review).
+2. **MacBook / Workstation `stdio` MCP Server (`jarvis-mcp`)** — Exposes 12 JARVIS Brain, DevCompany, AST RepoMap, Memory, and Nightly R&D tools directly inside AI coding IDEs (Antigravity, Cursor, Claude Code, VS Code).
 3. **OpenAI-Compatible Local Gateway (`/v1/models`, `/v1/chat/completions`, `/v1/embeddings`)** — Standard REST & SSE endpoints serving local `Qwen3-Coder-30B-A3B`, `Qwen3-1.7B`, `jarvis-agent` (RAG + tools), and `bge-m3` embeddings behind JARVIS's LAN Zero-Trust guard.
 
 ---
@@ -41,7 +41,7 @@ The helper automatically reads `/opt/jarvis/.hud_token` over SSH and opens `http
 }
 ```
 
-### Exposed MCP Tools (9) & Resources (3)
+### Exposed MCP Tools (12) & Resources (4)
 
 | Tool / Resource | Purpose |
 |---|---|
@@ -54,7 +54,10 @@ The helper automatically reads `/opt/jarvis/.hud_token` over SSH and opens `http
 | `company_get_mission` | Poll mission status, TaskDAG, Reviewer verdict, and unified diff |
 | `company_approve_mission` | Approve (`--no-ff` merge) or reject a mission at the CEO Merge Gate |
 | `memory_graph` | Semantic `recall` or bi-temporal `remember` on `pgvector` HNSW |
-| `jarvis://health` · `jarvis://company/projects` · `jarvis://company/missions` | Read-only MCP JSON resources |
+| `company_autonomy_analytics` | Inspect `local_autonomy_pct`, `engineering_lessons`, cache, and frictions |
+| `company_run_nightly_rnd` | Run an AST gap / lint / test Nightly R&D scan across registered projects |
+| `company_review_nightly` | List Nightly R&D candidates or approve (`--no-ff`) / dismiss a `run_id` |
+| `jarvis://health` · `jarvis://company/projects` · `jarvis://company/missions` · `jarvis://company/autonomy` | Read-only MCP JSON resources |
 
 ---
 
