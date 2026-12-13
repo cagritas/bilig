@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="tr">
+<html lang="tr" data-os-theme="stark-crimson" data-ui-scale="normal">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -11,20 +11,26 @@
 </head>
 <body>
   <div class="os-shell">
-    <!-- Top Status Bar -->
+    <!-- Futuristic Command Center Top Bar -->
     <header class="top-bar">
       <div class="brand-cluster">
-        <span class="reactor-dot"></span>
+        <span class="reactor-ring"><span class="reactor-dot"></span></span>
         <span class="brand-title">J.A.R.V.I.S. // STUDIO MISSION CONTROL</span>
       </div>
       <div class="telemetry-cluster">
-        <span class="pill" id="top-model-badge">Qwen3-Coder-30B + 1.7B · v6.0.0</span>
-        <span class="pill" id="tel-cpu">CPU --°C</span>
-        <span class="pill" id="tel-ram">RAM --</span>
-        <span class="pill" id="tel-gtt">GTT --</span>
-        <span class="pill ws-pill" id="top-ws-badge">CONNECTING</span>
-        <button type="button" class="btn-ghost btn-sm" id="btn-open-cmdk" title="Komut Paleti (Cmd+K)">⌘K</button>
-        <button type="button" class="btn-ghost btn-sm" id="btn-token-modal" title="LAN Token">Token</button>
+        <span class="pill" id="top-model-badge">Qwen3-Coder-30B + 1.7B · v6.1.0 <span class="help-q" tabindex="0" data-help="tel_models">?</span></span>
+        <span class="pill" id="tel-cpu">CPU --°C <span class="help-q" tabindex="0" data-help="tel_cpu">?</span></span>
+        <span class="pill" id="tel-ram">RAM -- <span class="help-q" tabindex="0" data-help="tel_ram">?</span></span>
+        <span class="pill" id="tel-gtt">GTT -- <span class="help-q" tabindex="0" data-help="tel_gtt">?</span></span>
+        <span class="pill ws-pill" id="top-ws-badge">CONNECTING <span class="help-q" tabindex="0" data-help="tel_ws">?</span></span>
+        <button type="button" class="btn-ghost btn-sm with-q" id="btn-open-cmdk" title="Komut Paleti (Cmd+K)">
+          <span data-i18n="btn_cmdk">⌘K</span>
+          <span class="help-q" tabindex="0" data-help="cmd_palette">?</span>
+        </button>
+        <button type="button" class="btn-ghost btn-sm with-q" id="btn-token-modal" title="LAN Token">
+          <span data-i18n="btn_token">Token</span>
+          <span class="help-q" tabindex="0" data-help="lan_token">?</span>
+        </button>
       </div>
     </header>
 
@@ -33,86 +39,130 @@
       <nav class="activity-rail" aria-label="JARVIS OS Navigation">
         <button type="button" class="rail-btn active" data-nav-tab="chat" title="Sohbet & Derin Araştırma">
           <span class="rail-ico">💬</span>
-          <span class="rail-lbl">Sohbet</span>
+          <span class="rail-lbl" data-i18n="nav_chat">Sohbet</span>
         </button>
         <button type="button" class="rail-btn" data-nav-tab="workspace" title="Agentic IDE Çalışma Alanı">
           <span class="rail-ico">⌨</span>
-          <span class="rail-lbl">IDE Stüdyo</span>
+          <span class="rail-lbl" data-i18n="nav_ide">IDE Stüdyo</span>
         </button>
         <button type="button" class="rail-btn" data-nav-tab="company" title="Sanal Yazılım Şirketi & Ofis Oyunu">
           <span class="rail-ico">🏢</span>
-          <span class="rail-lbl">Şirket HQ</span>
+          <span class="rail-lbl" data-i18n="nav_company">Şirket HQ</span>
         </button>
         <button type="button" class="rail-btn" data-nav-tab="memory" title="Hafıza Grafiği & Otonom Ar-Ge">
           <span class="rail-ico">🧠</span>
-          <span class="rail-lbl">Hafıza</span>
+          <span class="rail-lbl" data-i18n="nav_memory">Hafıza</span>
+        </button>
+        <div class="rail-spacer"></div>
+        <button type="button" class="rail-btn" data-nav-tab="settings" title="Ayarlar & Sistem Kontrolü">
+          <span class="rail-ico">⚙</span>
+          <span class="rail-lbl" data-i18n="nav_settings">Ayarlar</span>
         </button>
       </nav>
 
       <!-- Main OS Workspace -->
       <main class="os-main">
         <!-- VIEW 1: Gemini-Style Multi-Session Chat & Deep Research -->
-        <section class="view-panel chat-layout" data-view-panel="chat">
-          <aside class="chat-sidebar">
+        <section class="view-panel chat-layout" data-view-panel="chat" id="panel-chat-root">
+          <aside class="chat-sidebar" id="chat-sidebar">
             <div class="sidebar-top">
-              <button type="button" class="btn-primary full-w" id="btn-new-chat">+ Yeni Sohbet</button>
-              <input type="search" id="chat-session-search" class="inp" placeholder="Sohbetlerde ara..." />
+              <div class="sidebar-title-row">
+                <span class="sidebar-kicker">SESSIONS <span class="help-q" tabindex="0" data-help="chat_sessions">?</span></span>
+              </div>
+              <button type="button" class="btn-primary full-w" id="btn-new-chat" data-i18n="new_chat">+ Yeni Sohbet</button>
+              <div class="inp-with-q">
+                <input type="search" id="chat-session-search" class="inp" data-i18n-placeholder="chat_search_ph" placeholder="Sohbetlerde ara..." />
+                <span class="help-q" tabindex="0" data-help="chat_search">?</span>
+              </div>
             </div>
             <div class="session-list" id="chat-session-list"></div>
           </aside>
 
           <div class="chat-stage">
             <div class="chat-stage-hdr">
-              <strong id="chat-active-title">Yeni Sohbet</strong>
+              <div class="hdr-left">
+                <button type="button" class="btn-ghost btn-sm" id="btn-toggle-chat-sidebar" title="Kenar Çubuğunu Aç/Kapat">☰</button>
+                <strong id="chat-active-title">Yeni Sohbet</strong>
+              </div>
               <div class="mode-pills">
-                <button type="button" class="mode-pill active" data-chat-mode="auto">Auto Router</button>
-                <button type="button" class="mode-pill" data-chat-mode="fast">Hızlı 1.7B</button>
-                <button type="button" class="mode-pill" data-chat-mode="deep_research">Derin Araştırma</button>
+                <button type="button" class="mode-pill active with-q" data-chat-mode="auto">
+                  <span data-i18n="mode_auto">Auto Router</span>
+                  <span class="help-q" tabindex="0" data-help="mode_auto">?</span>
+                </button>
+                <button type="button" class="mode-pill with-q" data-chat-mode="fast">
+                  <span data-i18n="mode_fast">Hızlı 1.7B</span>
+                  <span class="help-q" tabindex="0" data-help="mode_fast">?</span>
+                </button>
+                <button type="button" class="mode-pill with-q" data-chat-mode="deep_research">
+                  <span data-i18n="mode_deep">Derin Araştırma</span>
+                  <span class="help-q" tabindex="0" data-help="mode_deep">?</span>
+                </button>
               </div>
             </div>
 
             <div class="chat-empty-hero" id="chat-empty-hero">
-              <h2>Merhaba Çağrı, ne üzerinde çalışalım?</h2>
-              <p>Tüm sohbetlerin PostgreSQL + pgvector hafızasında saklanır ve 1.7B tarafından otomatik başlıklandırılır.</p>
+              <div class="hero-orb"></div>
+              <h2 data-i18n="hero_title">Merhaba Çağrı, ne üzerinde çalışalım?</h2>
+              <p data-i18n="hero_sub">Tüm sohbetlerin PostgreSQL + pgvector hafızasında saklanır ve 1.7B tarafından otomatik başlıklandırılır.</p>
               <div class="starter-grid">
-                <button type="button" class="starter-card" data-starter-prompt="Donanım sıcaklıklarımı ve aktif model durumunu kontrol et.">Donanım & Model Durumu</button>
-                <button type="button" class="starter-card" data-starter-prompt="Yerel depoda mimari açıdan en kritik Python dosyalarını özetle.">Kod Mimarisi Özeti</button>
-                <button type="button" class="starter-card" data-starter-prompt="Linux bwrap ve git worktree izolasyonu hakkında en iyi pratikleri araştır.">Derin Araştırma Başlat</button>
+                <button type="button" class="starter-card" data-i18n="starter_hw" data-starter-prompt="Donanım sıcaklıklarımı ve aktif model durumunu kontrol et.">Donanım & Model Durumu</button>
+                <button type="button" class="starter-card" data-i18n="starter_arch" data-starter-prompt="Yerel depoda mimari açıdan en kritik Python dosyalarını özetle.">Kod Mimarisi Özeti</button>
+                <button type="button" class="starter-card" data-i18n="starter_deep" data-starter-prompt="Linux bwrap ve git worktree izolasyonu hakkında en iyi pratikleri araştır.">Derin Araştırma Başlat</button>
               </div>
             </div>
 
             <div class="chat-messages" id="chat-messages"></div>
 
             <div class="chat-composer">
-              <textarea id="chat-input" class="chat-textarea" rows="2" placeholder="JARVIS'e sor veya araştırma başlat... (Enter ile gönder)"></textarea>
-              <button type="button" class="btn-primary" id="btn-send-chat">Gönder</button>
+              <textarea id="chat-input" class="chat-textarea" rows="2" data-i18n-placeholder="chat_input_ph" placeholder="JARVIS'e sor veya araştırma başlat... (Enter ile gönder)"></textarea>
+              <button type="button" class="btn-primary" id="btn-send-chat" data-i18n="send">Gönder</button>
             </div>
           </div>
         </section>
 
         <!-- VIEW 2: Antigravity-Style Agentic IDE Workspace -->
-        <section class="view-panel ide-layout hidden" data-view-panel="workspace">
-          <aside class="ide-left">
+        <section class="view-panel ide-layout hidden" data-view-panel="workspace" id="panel-ide-root">
+          <aside class="ide-left" id="ide-left-pane">
             <div class="ide-proj-bar">
               <select id="ws-project-select" class="inp"></select>
-              <button type="button" class="btn-ghost btn-sm" id="btn-open-import-modal">+ Proje</button>
+              <span class="help-q" tabindex="0" data-help="ide_project">?</span>
+              <button type="button" class="btn-ghost btn-sm" id="btn-open-import-modal" data-i18n="ide_add_proj">+ Proje</button>
               <button type="button" class="btn-ghost btn-sm" id="btn-ws-refresh" title="Yenile">↻</button>
             </div>
-            <input type="search" id="ws-tree-filter" class="inp" placeholder="Dosya filtrele..." />
+            <div class="inp-with-q">
+              <input type="search" id="ws-tree-filter" class="inp" data-i18n-placeholder="ide_filter_ph" placeholder="Dosya filtrele..." />
+              <span class="help-q" tabindex="0" data-help="ide_tree">?</span>
+            </div>
             <div class="file-tree" id="ws-file-tree"></div>
           </aside>
 
           <div class="ide-center">
-            <div class="editor-tabs" id="ws-editor-tabs"></div>
+            <div class="editor-tabs-bar">
+              <button type="button" class="btn-ghost btn-sm" id="btn-toggle-ide-sidebar" title="Dosya Ağacını Aç/Kapat">☰</button>
+              <div class="editor-tabs" id="ws-editor-tabs"></div>
+              <span class="help-q" tabindex="0" data-help="ide_editor">?</span>
+            </div>
             <div class="code-viewer" id="ws-code-viewer"></div>
             <div class="ide-terminal">
               <div class="term-bar">
-                <span>SANDBOX TERMİNAL (bwrap --unshare-net)</span>
+                <span>
+                  <span data-i18n="ide_term_title">SANDBOX TERMİNAL (bwrap --unshare-net)</span>
+                  <span class="help-q" tabindex="0" data-help="ide_terminal">?</span>
+                </span>
                 <div class="term-btns">
-                  <button type="button" class="btn-ghost btn-sm" id="btn-ws-run-lint">Ruff Lint</button>
-                  <button type="button" class="btn-ghost btn-sm" id="btn-ws-run-test">Pytest</button>
-                  <button type="button" class="btn-primary btn-sm" id="btn-ws-run-both">Tam Doğrulama</button>
-                  <button type="button" class="btn-ghost btn-sm" id="btn-ws-diff-tab">Diff & Merge</button>
+                  <button type="button" class="btn-ghost btn-sm with-q" id="btn-ws-run-lint">
+                    <span data-i18n="ide_run_lint">Ruff Lint</span>
+                    <span class="help-q" tabindex="0" data-help="ide_lint">?</span>
+                  </button>
+                  <button type="button" class="btn-ghost btn-sm with-q" id="btn-ws-run-test">
+                    <span data-i18n="ide_run_test">Pytest</span>
+                    <span class="help-q" tabindex="0" data-help="ide_pytest">?</span>
+                  </button>
+                  <button type="button" class="btn-primary btn-sm" id="btn-ws-run-both" data-i18n="ide_run_both">Tam Doğrulama</button>
+                  <button type="button" class="btn-ghost btn-sm with-q" id="btn-ws-diff-tab">
+                    <span data-i18n="ide_diff_tab">Diff & Merge</span>
+                    <span class="help-q" tabindex="0" data-help="ide_diff">?</span>
+                  </button>
                 </div>
               </div>
               <pre class="term-out" id="ws-terminal-output">Doğrulama komutları burada izole worktree içinde çalışır.</pre>
@@ -121,7 +171,7 @@
 
           <aside class="ide-right">
             <div class="ide-agent-hdr">
-              <strong>IDE KODLAMA AJANI</strong>
+              <strong><span data-i18n="ide_agent_title">IDE KODLAMA AJANI</span> <span class="help-q" tabindex="0" data-help="ide_agent">?</span></strong>
               <span class="context-chip" id="ws-context-chip">Dosya seçilmedi</span>
             </div>
             <div class="ide-agent-log" id="ws-agent-log"></div>
@@ -133,10 +183,10 @@
                 <option value="pulse">PULSE (QA & Test)</option>
                 <option value="sentinel">SENTINEL (Security)</option>
               </select>
-              <textarea id="ws-agent-prompt" class="chat-textarea" rows="3" placeholder="Seçili dosya/satırlar için soru sor veya worktree değişikliği iste..."></textarea>
+              <textarea id="ws-agent-prompt" class="chat-textarea" rows="3" data-i18n-placeholder="ide_agent_ph" placeholder="Seçili dosya/satırlar için soru sor veya worktree değişikliği iste..."></textarea>
               <div class="ide-action-row">
-                <button type="button" class="btn-ghost" id="btn-ws-ask-agent">Anlık Analiz</button>
-                <button type="button" class="btn-primary" id="btn-ws-dispatch-solo">Worktree'de Kodla</button>
+                <button type="button" class="btn-ghost" id="btn-ws-ask-agent" data-i18n="ide_ask">Anlık Analiz</button>
+                <button type="button" class="btn-primary" id="btn-ws-dispatch-solo" data-i18n="ide_worktree">Worktree'de Kodla</button>
               </div>
             </div>
           </aside>
@@ -147,14 +197,26 @@
           <div class="hq-top-strip">
             <div class="hq-title-row">
               <div>
-                <h2>SANAL YAZILIM ŞİRKETİ // CANLI OFİS HQ</h2>
-                <span class="muted-sub">Herhangi bir uzmana tıkla: canlı loglarını gör, 1-on-1 soru sor, özel iş ata veya direktif ver.</span>
+                <h2><span data-i18n="hq_title">SANAL YAZILIM ŞİRKETİ // CANLI OFİS HQ</span> <span class="help-q" tabindex="0" data-help="hq_office">?</span></h2>
+                <span class="muted-sub" data-i18n="hq_sub">Herhangi bir uzmana tıkla: canlı loglarını gör, 1-on-1 soru sor, özel iş ata veya direktif ver.</span>
               </div>
               <div class="hq-theme-btns">
-                <button type="button" class="mode-pill active" id="btn-office-theme-cyber">Cyber-Tech HQ</button>
-                <button type="button" class="mode-pill" id="btn-office-theme-pixel">Pixel Startup</button>
-                <button type="button" class="btn-primary btn-sm" id="btn-office-demo">Canlı Akış Simülasyonu</button>
+                <button type="button" class="mode-pill active with-q" id="btn-office-theme-cyber">
+                  <span data-i18n="hq_cyber">Cyber-Tech HQ</span>
+                  <span class="help-q" tabindex="0" data-help="hq_theme_cyber">?</span>
+                </button>
+                <button type="button" class="mode-pill with-q" id="btn-office-theme-pixel">
+                  <span data-i18n="hq_pixel">Pixel Startup</span>
+                  <span class="help-q" tabindex="0" data-help="hq_theme_pixel">?</span>
+                </button>
+                <button type="button" class="btn-primary btn-sm with-q" id="btn-office-demo">
+                  <span data-i18n="hq_demo">Canlı Akış Simülasyonu</span>
+                  <span class="help-q" tabindex="0" data-help="hq_demo">?</span>
+                </button>
               </div>
+            </div>
+            <div class="roster-hdr-line">
+              <span class="sidebar-kicker">KADRO / ROSTER <span class="help-q" tabindex="0" data-help="hq_roster">?</span></span>
             </div>
             <div class="roster-grid" id="hq-roster-grid"></div>
           </div>
@@ -166,17 +228,17 @@
 
             <div class="hq-controls-col">
               <div class="card-panel">
-                <h3>Tam Kadro 5-Ajan Görevi Başlat</h3>
+                <h3><span data-i18n="hq_mission_hdr">Tam Kadro 5-Ajan Görevi Başlat</span> <span class="help-q" tabindex="0" data-help="hq_dag_mission">?</span></h3>
                 <form id="form-company-mission" class="stack-form">
                   <select id="hq-mission-project" class="inp" required></select>
                   <input type="text" id="hq-mission-title" class="inp" placeholder="Görev başlığı (örn: Ödeme API ekle)" required />
                   <textarea id="hq-mission-brief" class="inp" rows="2" placeholder="Detaylı brifing & test beklentisi..." required></textarea>
-                  <button type="submit" class="btn-primary">Ekibi Göreve Gönder (DAG)</button>
+                  <button type="submit" class="btn-primary" data-i18n="hq_mission_btn">Ekibi Göreve Gönder (DAG)</button>
                 </form>
               </div>
 
               <div class="card-panel">
-                <h3>CEO Direktif Merkezi (Kalıcı Kurallar)</h3>
+                <h3><span data-i18n="hq_dir_hdr">CEO Direktif Merkezi (Kalıcı Kurallar)</span> <span class="help-q" tabindex="0" data-help="hq_directives">?</span></h3>
                 <form id="form-company-directive" class="stack-form">
                   <div class="row-2">
                     <select id="inp-dir-scope" class="inp">
@@ -188,18 +250,18 @@
                   </div>
                   <input type="text" id="inp-dir-title" class="inp" placeholder="Direktif başlığı" required />
                   <textarea id="inp-dir-content" class="inp" rows="2" placeholder="Örn: Her yeni fonksiyonda strict type hints ve pytest yaz." required></textarea>
-                  <button type="submit" class="btn-ghost">Direktifi Kaydet</button>
+                  <button type="submit" class="btn-ghost" data-i18n="hq_dir_btn">Direktifi Kaydet</button>
                 </form>
                 <div id="hq-directives-list" class="scroll-list"></div>
               </div>
 
               <div class="card-panel">
-                <h3>Görevler & CEO Merge Kapısı</h3>
+                <h3><span data-i18n="hq_merge_hdr">Görevler & CEO Merge Kapısı</span> <span class="help-q" tabindex="0" data-help="hq_merge_gate">?</span></h3>
                 <div id="hq-missions-list" class="scroll-list"></div>
               </div>
 
               <div class="card-panel">
-                <h3>Canlı Ofis Olay Akışı</h3>
+                <h3><span data-i18n="hq_feed_hdr">Canlı Ofis Olay Akışı</span> <span class="help-q" tabindex="0" data-help="hq_feed">?</span></h3>
                 <div id="hq-event-feed" class="scroll-list"></div>
               </div>
             </div>
@@ -211,25 +273,28 @@
           <div class="mem-grid">
             <div class="card-panel">
               <div class="card-hdr-row">
-                <h3>Otonomi & Öz-Öğrenme KPI</h3>
-                <button type="button" class="btn-primary btn-sm" id="btn-run-nightly-now">NOCTURNE Taraması Başlat</button>
+                <h3><span data-i18n="mem_kpi_hdr">Otonomi & Öz-Öğrenme KPI</span> <span class="help-q" tabindex="0" data-help="mem_autonomy">?</span></h3>
+                <button type="button" class="btn-primary btn-sm with-q" id="btn-run-nightly-now">
+                  <span data-i18n="mem_run_nightly">NOCTURNE Taraması Başlat</span>
+                  <span class="help-q" tabindex="0" data-help="mem_nightly">?</span>
+                </button>
               </div>
               <div class="kpi-grid" id="mem-autonomy-kpis"></div>
-              <h4>Öğrenilmiş Mühendislik Dersleri</h4>
+              <h4 data-i18n="mem_lessons_hdr">Öğrenilmiş Mühendislik Dersleri</h4>
               <div id="mem-lessons-list" class="scroll-list"></div>
-              <h4>Gece Ar-Ge (NOCTURNE) Koşuları</h4>
+              <h4 data-i18n="mem_runs_hdr">Gece Ar-Ge (NOCTURNE) Koşuları</h4>
               <div id="mem-nightly-runs" class="scroll-list"></div>
             </div>
 
             <div class="card-panel">
-              <h3>pgvector Zamansal Bilgi Grafiği</h3>
+              <h3><span data-i18n="mem_graph_hdr">pgvector Zamansal Bilgi Grafiği</span> <span class="help-q" tabindex="0" data-help="mem_graph">?</span></h3>
               <div class="row-2">
                 <input type="text" id="inp-mem-query" class="inp" placeholder="Semantik hafızada ara..." />
-                <button type="button" class="btn-primary btn-sm" id="btn-mem-recall">Sorgula</button>
+                <button type="button" class="btn-primary btn-sm" id="btn-mem-recall" data-i18n="mem_recall_btn">Sorgula</button>
               </div>
               <div id="mem-recall-results" class="scroll-list"></div>
               <hr class="sep" />
-              <h4>Yeni Kalıcı Bilgi / Tercih Ekle</h4>
+              <h4 data-i18n="mem_remember_hdr">Yeni Kalıcı Bilgi / Tercih Ekle</h4>
               <form id="form-mem-remember" class="stack-form">
                 <div class="row-2">
                   <select id="inp-mem-cat" class="inp">
@@ -241,8 +306,175 @@
                   <input type="text" id="inp-mem-subj" class="inp" placeholder="Konu anahtarı" required />
                 </div>
                 <textarea id="inp-mem-text" class="inp" rows="2" placeholder="Kalıcı gerçek ifadesi..." required></textarea>
-                <button type="submit" class="btn-ghost">Hafızaya İşle</button>
+                <button type="submit" class="btn-ghost" data-i18n="mem_remember_btn">Hafızaya İşle</button>
               </form>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 5: Dedicated Settings & Control Center -->
+        <section class="view-panel settings-layout hidden" data-view-panel="settings">
+          <div class="settings-hdr">
+            <h2 data-i18n="set_title">SİSTEM & ARAYÜZ AYARLARI</h2>
+            <span class="muted-sub" data-i18n="set_sub">Arayüz dilini, neon HUD temasını, ofis oyununu ve canlı JARVIS arka uç motorunu tek ekrandan yönet.</span>
+          </div>
+
+          <div class="settings-grid">
+            <!-- Card 1: Appearance, Language & UI -->
+            <div class="card-panel">
+              <h3 data-i18n="set_card_ui">Görünüm, Dil & Arayüz</h3>
+
+              <div class="setting-row">
+                <label>Dil / Language <span class="help-q" tabindex="0" data-help="set_lang">?</span></label>
+                <div class="mode-pills">
+                  <button type="button" class="mode-pill active" data-set-lang="tr">Türkçe (TR)</button>
+                  <button type="button" class="mode-pill" data-set-lang="en">English (EN)</button>
+                </div>
+              </div>
+
+              <div class="setting-row col">
+                <label>Komuta Merkezi Teması / OS Theme <span class="help-q" tabindex="0" data-help="set_theme">?</span></label>
+                <div class="theme-swatch-grid">
+                  <button type="button" class="theme-swatch active" data-set-theme="stark-crimson">
+                    <span class="swatch-dot" style="background:#ff1f3d"></span><span>Stark Crimson</span>
+                  </button>
+                  <button type="button" class="theme-swatch" data-set-theme="arc-cyan">
+                    <span class="swatch-dot" style="background:#00e5ff"></span><span>Arc Reactor</span>
+                  </button>
+                  <button type="button" class="theme-swatch" data-set-theme="matrix-emerald">
+                    <span class="swatch-dot" style="background:#00e676"></span><span>Matrix Emerald</span>
+                  </button>
+                  <button type="button" class="theme-swatch" data-set-theme="solaris-amber">
+                    <span class="swatch-dot" style="background:#ffb300"></span><span>Solaris Amber</span>
+                  </button>
+                  <button type="button" class="theme-swatch" data-set-theme="polar-light">
+                    <span class="swatch-dot" style="background:#f8fafc; border:1px solid #94a3b8"></span><span>Daylight Polar</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <label>Arayüz Yoğunluğu / Density <span class="help-q" tabindex="0" data-help="set_scale">?</span></label>
+                <div class="mode-pills">
+                  <button type="button" class="mode-pill" data-set-scale="compact">Kompakt</button>
+                  <button type="button" class="mode-pill active" data-set-scale="normal">Standart</button>
+                  <button type="button" class="mode-pill" data-set-scale="large">Geniş</button>
+                </div>
+              </div>
+
+              <label class="toggle-row">
+                <span><strong>? Yardım İkonlarını Göster</strong> <span class="help-q" tabindex="0" data-help="set_help">?</span></span>
+                <input type="checkbox" id="set-show-help" checked />
+              </label>
+
+              <label class="toggle-row">
+                <span><strong>HUD Neon Parlama & Izgara Efektleri</strong> <span class="help-q" tabindex="0" data-help="set_glow">?</span></span>
+                <input type="checkbox" id="set-hud-glow" checked />
+              </label>
+
+              <label class="toggle-row">
+                <span><strong>Bilim-Kurgu Mikro Ses Efektleri (WebAudio)</strong> <span class="help-q" tabindex="0" data-help="set_sfx">?</span></span>
+                <input type="checkbox" id="set-sfx" />
+              </label>
+            </div>
+
+            <!-- Card 2: Office Game & Tablet HUD -->
+            <div class="card-panel">
+              <h3 data-i18n="set_card_office">Sanal Ofis & Duvar Tableti HUD</h3>
+
+              <div class="setting-row">
+                <label>Varsayılan Sohbet Modu</label>
+                <select id="set-default-chat-mode" class="inp compact-sel">
+                  <option value="auto">Auto Router</option>
+                  <option value="fast">Hızlı 1.7B</option>
+                  <option value="deep_research">Derin Araştırma</option>
+                </select>
+              </div>
+
+              <div class="setting-row">
+                <label>Varsayılan Ofis Teması</label>
+                <select id="set-office-theme" class="inp compact-sel">
+                  <option value="cyber">Cyber-Tech HQ</option>
+                  <option value="pixel">Pixel Startup</option>
+                </select>
+              </div>
+
+              <label class="toggle-row">
+                <span><strong>Ofis Sahnesinde Canlı FPS Sayacı</strong></span>
+                <input type="checkbox" id="set-office-fps" checked />
+              </label>
+
+              <label class="toggle-row">
+                <span><strong>Boştaki Ajanlar Kahve / Ar-Ge Dolaşımı</strong> <span class="help-q" tabindex="0" data-help="set_office_roam">?</span></span>
+                <input type="checkbox" id="set-office-roam" checked />
+              </label>
+
+              <hr class="sep" />
+              <div class="setting-row col">
+                <label>Fiziksel Duvar Tableti (OpenGL HUD) Tetikle <span class="help-q" tabindex="0" data-help="set_hud_fx">?</span></label>
+                <div class="mode-pills">
+                  <button type="button" class="btn-ghost btn-sm" data-hud-fx="boot">BOOT Efekt</button>
+                  <button type="button" class="btn-ghost btn-sm" data-hud-fx="wake">WAKE (Uyandır)</button>
+                  <button type="button" class="btn-ghost btn-sm" data-hud-fx="standby">STANDBY (Bekleme)</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Card 3: Live Backend Engine (/v1/settings) -->
+            <div class="card-panel">
+              <h3 data-i18n="set_card_engine">Yapay Zeka & Şirket Motoru (Canlı Sunucu)</h3>
+              <form id="form-backend-settings" class="stack-form">
+                <div class="setting-row">
+                  <label>AI Çalışma Modu <span class="help-q" tabindex="0" data-help="set_ai_mode">?</span></label>
+                  <select id="be-ai-mode" class="inp compact-sel">
+                    <option value="local_only">local_only (%100 Yerel)</option>
+                    <option value="hybrid">hybrid (Opt-in Bulut)</option>
+                  </select>
+                </div>
+                <div class="setting-row">
+                  <label>Maks. ReAct Düşünme Adımı <span class="help-q" tabindex="0" data-help="set_react_steps">?</span></label>
+                  <input type="number" id="be-react-steps" class="inp compact-sel" min="2" max="12" value="6" />
+                </div>
+                <div class="setting-row">
+                  <label>Paralel Kodlayıcı Slotu <span class="help-q" tabindex="0" data-help="set_parallel">?</span></label>
+                  <input type="number" id="be-parallel-coders" class="inp compact-sel" min="1" max="2" value="2" />
+                </div>
+                <div class="setting-row">
+                  <label>Maks. QA Oto-Tamir Turu <span class="help-q" tabindex="0" data-help="set_qa_rounds">?</span></label>
+                  <input type="number" id="be-qa-rounds" class="inp compact-sel" min="1" max="6" value="4" />
+                </div>
+                <div class="setting-row">
+                  <label>Denetçi Min. Onay Puanı <span class="help-q" tabindex="0" data-help="set_review_score">?</span></label>
+                  <input type="number" id="be-review-score" class="inp compact-sel" min="60" max="100" value="85" />
+                </div>
+                <div class="setting-row">
+                  <label>Gece Ar-Ge Maks. CPU (°C) <span class="help-q" tabindex="0" data-help="set_nightly">?</span></label>
+                  <input type="number" id="be-nightly-temp" class="inp compact-sel" min="45" max="75" value="58" />
+                </div>
+                <label class="toggle-row">
+                  <span><strong>NOCTURNE Gece Otonom Ar-Ge Aktif</strong></span>
+                  <input type="checkbox" id="be-enable-nightly" checked />
+                </label>
+                <button type="submit" class="btn-primary">Sunucu Ayarlarını Canlı Uygula</button>
+              </form>
+            </div>
+
+            <!-- Card 4: Connection & Security -->
+            <div class="card-panel">
+              <div class="card-hdr-row">
+                <h3 data-i18n="set_card_conn">Bağlantı, Güvenlik & Sistem Sağlığı</h3>
+                <button type="button" class="btn-ghost btn-sm" id="btn-test-connection">Bağlantıyı Test Et</button>
+              </div>
+              <div class="deps-grid" id="set-deps-grid"></div>
+              <div class="setting-row">
+                <label>Aktif LAN Token <span class="help-q" tabindex="0" data-help="lan_token">?</span></label>
+                <code id="set-token-masked" class="muted-sub">--</code>
+              </div>
+              <hr class="sep" />
+              <div class="row-2">
+                <button type="button" class="btn-ghost" onclick="document.getElementById('btn-token-modal')?.click()">Token Güncelle</button>
+                <button type="button" class="btn-danger" id="btn-reset-ui-prefs">Arayüzü Sıfırla</button>
+              </div>
             </div>
           </div>
         </section>
@@ -262,10 +494,18 @@
     <p id="drawer-agent-persona" class="drawer-persona"></p>
 
     <div class="drawer-tabs">
-      <button type="button" class="mode-pill active" data-drawer-tab="activity">Aktivite</button>
-      <button type="button" class="mode-pill" data-drawer-tab="consult">1-on-1 Sor</button>
-      <button type="button" class="mode-pill" data-drawer-tab="solo">Solo İş Ver</button>
-      <button type="button" class="mode-pill" data-drawer-tab="directive">Özel Direktif</button>
+      <button type="button" class="mode-pill active with-q" data-drawer-tab="activity">
+        <span>Aktivite</span><span class="help-q" tabindex="0" data-help="drawer_activity">?</span>
+      </button>
+      <button type="button" class="mode-pill with-q" data-drawer-tab="consult">
+        <span>1-on-1 Sor</span><span class="help-q" tabindex="0" data-help="drawer_consult">?</span>
+      </button>
+      <button type="button" class="mode-pill with-q" data-drawer-tab="solo">
+        <span>Solo İş Ver</span><span class="help-q" tabindex="0" data-help="drawer_solo">?</span>
+      </button>
+      <button type="button" class="mode-pill with-q" data-drawer-tab="directive">
+        <span>Özel Direktif</span><span class="help-q" tabindex="0" data-help="drawer_directive">?</span>
+      </button>
     </div>
 
     <div class="drawer-body">
@@ -334,7 +574,7 @@
     <div class="modal-card wide">
       <h3>Gatekeeper Güvenlik / Merge Onayı</h3>
       <p id="gate-summary"></p>
-      <pre class="diff-pre" id="gate-diff"></pre>
+      <div class="diff-box" id="gate-diff"></div>
       <div id="gate-challenge-box" class="hidden">
         <p>Doğrulama Kodu: <strong id="gate-challenge-display"></strong></p>
         <input type="text" id="gate-challenge-input" class="inp" placeholder="4 haneli kodu girin" />
@@ -356,6 +596,7 @@
         <button type="button" class="cmdk-item" data-cmdk-action="tab:company">🏢 Şirket HQ & Ofis Oyununa Geç</button>
         <button type="button" class="cmdk-item" data-cmdk-action="office-demo">🎮 Ofis Oyunu Canlı Akış Simülasyonu</button>
         <button type="button" class="cmdk-item" data-cmdk-action="tab:memory">🧠 Hafıza & Gece Ar-Ge</button>
+        <button type="button" class="cmdk-item" data-cmdk-action="tab:settings">⚙ Ayarlar & Sistem Kontrolü</button>
       </div>
     </div>
   </div>

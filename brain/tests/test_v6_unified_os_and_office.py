@@ -332,14 +332,44 @@ def test_studio_v6_modular_pwa_assets(tmp_path: Path) -> None:
             "/studio/style.css",
             "/studio/app.js",
             "/studio/js/markdown.js",
+            "/studio/js/i18n_and_help.js",
             "/studio/js/chat_view.js",
             "/studio/js/workspace_view.js",
             "/studio/js/office_game.js",
             "/studio/js/company_hq.js",
+            "/studio/js/settings_view.js",
         ):
             r = client.get(asset)
             assert r.status_code == 200, f"Missing static asset: {asset}"
         idx = client.get("/studio/index.html").text
         assert "STUDIO MISSION CONTROL" in idx
+        assert "data-help=" in idx
+        assert 'data-nav-tab="settings"' in idx
         office_js = client.get("/studio/js/office_game.js").text
         assert "pixel" in office_js and "cyber" in office_js
+
+
+def test_runtime_settings_get_and_patch(tmp_path: Path) -> None:
+    app, _, _ = _make_v6_app(tmp_path)
+    with TestClient(app) as client:
+        g = client.get("/v1/settings")
+        assert g.status_code == 200
+        assert g.json()["settings"]["ai_mode"] == "local_only"
+
+        p = client.patch(
+            "/v1/settings",
+            json={
+                "max_react_steps": 8,
+                "company_min_review_score": 90,
+                "nightly_max_cpu_temp_c": 60.0,
+            },
+        )
+        assert p.status_code == 200
+        s = p.json()["settings"]
+        assert s["max_react_steps"] == 8
+        assert s["company_min_review_score"] == 90
+        assert s["nightly_max_cpu_temp_c"] == 60.0
+        assert app.state.runtime.settings.max_react_steps == 8
+
+        bad = client.patch("/v1/settings", json={"company_min_review_score": 20})
+        assert bad.status_code == 422

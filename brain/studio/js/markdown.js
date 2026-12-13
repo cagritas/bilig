@@ -108,6 +108,31 @@ export function renderMarkdown(raw) {
     .join("");
 }
 
+export function renderColorizedDiff(rawDiff) {
+  const txt = String(rawDiff ?? "");
+  if (!txt.trim()) {
+    return `<div class="muted-empty">(Diff boş)</div>`;
+  }
+  const lines = txt.split(/\r?\n/);
+  const html = lines
+    .map((ln) => {
+      const esc = escapeHtml(ln || " ");
+      let cls = "diff-line ctx";
+      if (ln.startsWith("+++") || ln.startsWith("---") || ln.startsWith("diff ") || ln.startsWith("index ")) {
+        cls = "diff-line meta";
+      } else if (ln.startsWith("@@")) {
+        cls = "diff-line hunk";
+      } else if (ln.startsWith("+")) {
+        cls = "diff-line add";
+      } else if (ln.startsWith("-")) {
+        cls = "diff-line del";
+      }
+      return `<div class="${cls}">${esc}</div>`;
+    })
+    .join("");
+  return `<div class="diff-colorized">${html}</div>`;
+}
+
 export function attachCodeCopyHandlers(container) {
   container.querySelectorAll("[data-copy-code]").forEach((btn) => {
     if (btn.dataset.bound) return;

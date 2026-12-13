@@ -2,7 +2,7 @@
  * Antigravity-style Agentic Code Workspace (File Tree + Tabbed Code/Diff + bwrap Terminal + IDE Agent).
  */
 
-import { attachCodeCopyHandlers, escapeHtml, renderMarkdown } from "./markdown.js";
+import { attachCodeCopyHandlers, escapeHtml, renderColorizedDiff, renderMarkdown } from "./markdown.js";
 
 export class WorkspaceView {
   constructor(ctx) {
@@ -42,10 +42,20 @@ export class WorkspaceView {
     });
 
     document.getElementById("btn-ws-refresh")?.addEventListener("click", () => this.refreshProjectState());
-    document.getElementById("btn-ws-run-lint")?.addEventListener("click", () => this.runCheck("lint"));
-    document.getElementById("btn-ws-run-test")?.addEventListener("click", () => this.runCheck("test"));
+    document.getElementById("btn-toggle-ide-sidebar")?.addEventListener("click", () => {
+      document.getElementById("panel-ide-root")?.classList.toggle("sidebar-collapsed");
+    });
+    document.getElementById("btn-ws-run-lint")?.addEventListener("click", (e) => {
+      if (e.target.closest?.("[data-help]")) return;
+      this.runCheck("lint");
+    });
+    document.getElementById("btn-ws-run-test")?.addEventListener("click", (e) => {
+      if (e.target.closest?.("[data-help]")) return;
+      this.runCheck("test");
+    });
     document.getElementById("btn-ws-run-both")?.addEventListener("click", () => this.runCheck("both"));
-    document.getElementById("btn-ws-diff-tab")?.addEventListener("click", () => {
+    document.getElementById("btn-ws-diff-tab")?.addEventListener("click", (e) => {
+      if (e.target.closest?.("[data-help]")) return;
       this.centerMode = "diff";
       this.renderCenterPane();
     });
@@ -246,7 +256,7 @@ export class WorkspaceView {
               <strong>${escapeHtml(m.title)}</strong>
               <span class="badge-warn">CEO Onayı Bekliyor (${m.review_score || 95}/100)</span>
             </div>
-            <pre class="diff-pre">${escapeHtml((m.final_diff || "(diff bos)").slice(0, 12000))}</pre>
+            <div class="diff-box">${renderColorizedDiff((m.final_diff || "(diff bos)").slice(0, 12000))}</div>
             <div class="diff-actions">
               <button type="button" class="btn-primary btn-sm" data-ceo-merge="${escapeHtml(m.id)}" data-approved="1">Onayla & Merge (--no-ff)</button>
               <button type="button" class="btn-danger btn-sm" data-ceo-merge="${escapeHtml(m.id)}" data-approved="0">Reddet</button>
@@ -259,7 +269,7 @@ export class WorkspaceView {
       this.elViewer.innerHTML = `
         <div class="diff-view-wrap">
           <h4>Aktif Çalışma Ağacı (${escapeHtml(this.gitStatus?.branch || "main")})</h4>
-          <pre class="diff-pre">${escapeHtml(workingDiff || "Ana dalda kirli (uncommitted) degisiklik yok — tum ajan degisiklikleri izole worktree icindedir.")}</pre>
+          <div class="diff-box">${renderColorizedDiff(workingDiff || "")}</div>
           ${missionHtml || '<div class="muted-empty">Onay bekleyen worktree gorevi yok.</div>'}
         </div>
       `;

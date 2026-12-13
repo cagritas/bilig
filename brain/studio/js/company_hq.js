@@ -6,6 +6,7 @@
  * - Slide-over 1-on-1 Agent Inspector Drawer (Activity, Consult, Solo Task, Custom Directive)
  */
 
+import { loadUiPrefs, playUiSfx } from "./i18n_and_help.js";
 import { attachCodeCopyHandlers, escapeHtml, renderMarkdown } from "./markdown.js";
 import { OFFICE_ZONES, VirtualOfficeGame } from "./office_game.js";
 
@@ -28,25 +29,55 @@ export class CompanyHqView {
     this.elCanvas = document.getElementById("office-canvas");
     if (this.elCanvas) {
       this.office = new VirtualOfficeGame(this.elCanvas, (aid) => this.openAgentDrawer(aid));
+      const prefs = loadUiPrefs();
+      this.office.setPrefs({
+        lang: prefs.lang,
+        theme: prefs.officeTheme,
+        showFps: prefs.officeShowFps,
+        idleRoam: prefs.officeIdleRoam,
+      });
+      document.getElementById("btn-office-theme-cyber")?.classList.toggle("active", prefs.officeTheme !== "pixel");
+      document.getElementById("btn-office-theme-pixel")?.classList.toggle("active", prefs.officeTheme === "pixel");
     }
 
-    document.getElementById("btn-office-theme-cyber")?.addEventListener("click", () => {
+    window.addEventListener("jarvis:prefs-changed", (e) => {
+      const p = e.detail;
+      if (!p || !this.office) return;
+      this.office.setPrefs({
+        lang: p.lang,
+        theme: p.officeTheme,
+        showFps: p.officeShowFps,
+        idleRoam: p.officeIdleRoam,
+      });
+      document.getElementById("btn-office-theme-cyber")?.classList.toggle("active", p.officeTheme !== "pixel");
+      document.getElementById("btn-office-theme-pixel")?.classList.toggle("active", p.officeTheme === "pixel");
+      this.renderRoster();
+    });
+
+    document.getElementById("btn-office-theme-cyber")?.addEventListener("click", (e) => {
+      if (e.target.closest?.("[data-help]")) return;
+      playUiSfx("click");
       this.office?.setTheme("cyber");
       document.getElementById("btn-office-theme-cyber")?.classList.add("active");
       document.getElementById("btn-office-theme-pixel")?.classList.remove("active");
     });
-    document.getElementById("btn-office-theme-pixel")?.addEventListener("click", () => {
+    document.getElementById("btn-office-theme-pixel")?.addEventListener("click", (e) => {
+      if (e.target.closest?.("[data-help]")) return;
+      playUiSfx("click");
       this.office?.setTheme("pixel");
       document.getElementById("btn-office-theme-pixel")?.classList.add("active");
       document.getElementById("btn-office-theme-cyber")?.classList.remove("active");
     });
-    document.getElementById("btn-office-demo")?.addEventListener("click", () => {
+    document.getElementById("btn-office-demo")?.addEventListener("click", (e) => {
+      if (e.target.closest?.("[data-help]")) return;
+      playUiSfx("chime");
       this.office?.triggerDemoSequence();
     });
 
     document.getElementById("btn-close-agent-drawer")?.addEventListener("click", () => this.closeAgentDrawer());
     document.querySelectorAll("[data-drawer-tab]").forEach((btn) => {
-      btn.addEventListener("click", () => {
+      btn.addEventListener("click", (e) => {
+        if (e.target.closest?.("[data-help]")) return;
         this.drawerTab = btn.dataset.drawerTab || "activity";
         this._syncDrawerTabs();
       });
@@ -107,9 +138,11 @@ export class CompanyHqView {
   renderRoster() {
     const el = document.getElementById("hq-roster-grid");
     if (!el) return;
+    const lang = loadUiPrefs().lang || "tr";
     el.innerHTML = this.agents
       .map((a) => {
-        const z = OFFICE_ZONES[a.zone]?.label || a.zone;
+        const zoneObj = OFFICE_ZONES[a.zone];
+        const z = zoneObj ? (lang === "en" ? zoneObj.label_en : zoneObj.label_tr) : a.zone;
         const busy = a.status && a.status !== "idle";
         const stats = a.stats || {};
         return `

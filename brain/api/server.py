@@ -165,6 +165,20 @@ class DirectiveUpsertRequest(BaseModel):
     active: bool = True
 
 
+class RuntimeSettingsPatchRequest(BaseModel):
+    """REST /v1/settings PATCH payload for live runtime tuning."""
+
+    ai_mode: Literal["local_only", "hybrid"] | None = None
+    max_react_steps: int | None = Field(default=None, ge=2, le=12)
+    telemetry_interval_s: float | None = Field(default=None, ge=2.0, le=30.0)
+    company_max_parallel_coders: int | None = Field(default=None, ge=1, le=2)
+    company_max_qa_rounds: int | None = Field(default=None, ge=1, le=6)
+    company_min_review_score: int | None = Field(default=None, ge=60, le=100)
+    enable_nightly_rnd: bool | None = None
+    nightly_rnd_hour_utc: int | None = Field(default=None, ge=0, le=23)
+    nightly_max_cpu_temp_c: float | None = Field(default=None, ge=45.0, le=75.0)
+
+
 def _is_loopback_host(host: str | None) -> bool:
     if not host:
         return False
@@ -338,10 +352,83 @@ class BrainRuntime:
         self._telemetry_task: asyncio.Task[None] | None = None
         self._nightly_task: asyncio.Task[None] | None = None
         self._last_nightly_day: str = ""
+        self._overrides_path = settings.runtime_dir / "ui_runtime_overrides.json"
         self._fallback_sessions: dict[str, dict[str, Any]] = {}
         self._fallback_messages: dict[str, list[dict[str, Any]]] = defaultdict(list)
 
+    def public_settings_dict(self) -> dict[str, Any]:
+        """Return safe, non-secret runtime settings snapshot for /studio Settings UI."""
+        s = self.settings
+        return {
+            "version": __version__,
+            "ai_mode": s.ai_mode,
+            "max_react_steps": s.max_react_steps,
+            "telemetry_interval_s": s.telemetry_interval_s,
+            "company_max_parallel_coders": s.company_max_parallel_coders,
+            "company_max_qa_rounds": s.company_max_qa_rounds,
+            "company_min_review_score": s.company_min_review_score,
+            "enable_nightly_rnd": s.enable_nightly_rnd,
+            "nightly_rnd_hour_utc": s.nightly_rnd_hour_utc,
+            "nightly_max_cpu_temp_c": s.nightly_max_cpu_temp_c,
+            "llm_model_name": s.llm_model_name,
+            "fast_llm_model_name": s.fast_llm_model_name,
+            "embed_model_name": s.embed_model_name,
+            "enable_fast_llm": s.enable_fast_llm,
+        }
+
+    def load_persisted_overrides(self) -> None:
+        """Apply persisted non-secret UI settings overrides if present on disk."""
+        if not self._overrides_path.exists():
+            return
+        try:
+            raw = json.loads(self._overrides_path.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                validated = RuntimeSettingsPatchRequest(**raw).model_dump(exclude_none=True)
+                for k, v in validated.items():
+                    setattr(self.settings, k, v)
+        except Exception:
+            pass
+
+    def apply_runtime_settings(self, patch: dict[str, Any]) -> dict[str, Any]:
+        """Validate, apply in-memory, persist JSON overrides, and adjust nightly loop if needed."""
+        allowed_keys = {
+            "ai_mode",
+            "max_react_steps",
+            "telemetry_interval_s",
+            "company_max_parallel_coders",
+            "company_max_qa_rounds",
+            "company_min_review_score",
+            "enable_nightly_rnd",
+            "nightly_rnd_hour_utc",
+            "nightly_max_cpu_temp_c",
+        }
+        prev_nightly = bool(self.settings.enable_nightly_rnd)
+        for k, v in patch.items():
+            if k in allowed_keys and v is not None:
+                setattr(self.settings, k, v)
+
+        new_nightly = bool(self.settings.enable_nightly_rnd)
+        if prev_nightly != new_nightly:
+            if new_nightly and (self._nightly_task is None or self._nightly_task.done()):
+                try:
+                    asyncio.get_running_loop()
+                    self._nightly_task = asyncio.create_task(self._nightly_scheduler_loop())
+                except RuntimeError:
+                    pass
+            elif not new_nightly and self._nightly_task is not None:
+                self._nightly_task.cancel()
+                self._nightly_task = None
+
+        try:
+            self._overrides_path.parent.mkdir(parents=True, exist_ok=True)
+            persisted = {k: getattr(self.settings, k) for k in allowed_keys}
+            self._overrides_path.write_text(json.dumps(persisted, ensure_ascii=False, indent=2), encoding="utf-8")
+        except OSError:
+            pass
+        return self.public_settings_dict()
+
     async def start(self) -> None:
+        self.load_persisted_overrides()
         schema_path = Path(__file__).resolve().parent.parent / "memory" / "schema.sql"
         await self.hippocampus.connect(schema_path=schema_path)
         await self.company.seed_roster()
@@ -510,6 +597,15 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
         )
         await runtime.bus.publish(env)
         return {"status": "broadcast", "phase": req.phase}
+
+    @app.get("/v1/settings")
+    async def get_runtime_settings_endpoint() -> dict[str, Any]:
+        return {"settings": runtime.public_settings_dict()}
+
+    @app.patch("/v1/settings")
+    async def patch_runtime_settings_endpoint(req: RuntimeSettingsPatchRequest) -> dict[str, Any]:
+        patch = req.model_dump(exclude_none=True)
+        return {"settings": runtime.apply_runtime_settings(patch)}
 
     async def _ensure_fallback_session(
         session_id: str | None,

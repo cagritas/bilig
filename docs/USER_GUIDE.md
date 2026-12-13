@@ -1,6 +1,6 @@
 # J.A.R.V.I.S. — User & Daily Operations Guide
 
-Welcome to the day-to-day operator's manual for **J.A.R.V.I.S.** (`v6.0.0`). Once your server stack is installed (see [`DIY_BUILD_GUIDE.md`](DIY_BUILD_GUIDE.md)), this guide shows how to use the Unified AI OS `/studio` (Chat, IDE Workspace, and 60 FPS Virtual Company HQ), sync MacBook projects via `mac_jarvis_sync.sh`, run 5-agent or solo missions, connect your IDE over MCP (`16` tools), use JARVIS as a drop-in OpenAI API, and monitor the 61 FPS OpenGL HUD.
+Welcome to the day-to-day operator's manual for **J.A.R.V.I.S.** (`v6.1.0`). Once your server stack is installed (see [`DIY_BUILD_GUIDE.md`](DIY_BUILD_GUIDE.md)), this guide shows how to use the Unified AI OS `/studio` (Chat, IDE Workspace, 60 FPS Virtual Company HQ, Memory, and Settings), sync MacBook projects via `mac_jarvis_sync.sh`, run 5-agent or solo missions, connect your IDE over MCP (`16` tools), use JARVIS as a drop-in OpenAI API, and monitor the 61 FPS OpenGL HUD. Every panel inside `/studio` also includes interactive `?` help icons explaining what each control does in Turkish or English.
 
 ---
 

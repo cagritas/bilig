@@ -13,6 +13,17 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ---
 
+## [6.1.0] - 2026-12-13
+
+Command Center Visual Overhaul, Universal `?` Contextual Tooltips & Bilingual Settings OS
+
+### Added
+- **Universal `?` Contextual Help Portal (`brain/studio/js/i18n_and_help.js`)**: Embedded `45+` bilingual (`TR` / `EN`) floating HUD help tooltips across every telemetry badge, chat mode, IDE pane, DevCompany panel, drawer tab, and settings control with viewport edge-clamping and toggle visibility.
+- **Dedicated Settings & Control Center (`brain/studio/js/settings_view.js`, `GET/PATCH /v1/settings`)**: Added a 5th `/studio` OS tab controlling live language (`TR` / `EN`), 5 visual Command Center themes (`Stark Crimson`, `Arc Reactor`, `Matrix Emerald`, `Solaris Amber`, `Daylight Polar`), UI density presets, HUD neon glow & WebAudio SFX toggles, Virtual Office preferences, physical Wall Tablet HUD effect triggers, and persisted live backend AI/DevCompany runtime parameters (`ai_mode`, `max_react_steps`, `company_max_parallel_coders`, `company_max_qa_rounds`, `company_min_review_score`, `enable_nightly_rnd`, `nightly_max_cpu_temp_c`).
+- **Visual Polish & Upgraded 60 FPS Office (`brain/studio/style.css`, `brain/studio/js/office_game.js`, `brain/studio/js/markdown.js`)**: Added circuit light pulses, arc-reactor CEO ring, live FPS/active overlay, optional idle lounge roaming, colorized unified diff rendering, collapsible chat/IDE sidebars, and refined glassmorphic CSS styling.
+
+---
+
 ## [6.0.0] - 2026-12-13
 
 JARVIS Unified AI OS, Agentic Browser IDE Workspace & 60 FPS Virtual AI Software Company HQ

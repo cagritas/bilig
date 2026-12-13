@@ -2,6 +2,7 @@
  * Gemini-style Multi-Session Chat & Deep Research controller.
  */
 
+import { loadUiPrefs, playUiSfx } from "./i18n_and_help.js";
 import { attachCodeCopyHandlers, escapeHtml, renderMarkdown } from "./markdown.js";
 
 export class ChatView {
@@ -9,7 +10,7 @@ export class ChatView {
     this.ctx = ctx;
     this.sessions = [];
     this.activeSessionId = localStorage.getItem("jarvis_active_session") || null;
-    this.mode = localStorage.getItem("jarvis_chat_mode") || "auto";
+    this.mode = localStorage.getItem("jarvis_chat_mode") || loadUiPrefs().defaultChatMode || "auto";
     this.searchQuery = "";
     this.messages = [];
     this.streamingTurn = null;
@@ -33,13 +34,27 @@ export class ChatView {
     });
 
     this.elModePills.forEach((btn) => {
-      btn.addEventListener("click", () => {
+      btn.addEventListener("click", (e) => {
+        if (e.target.closest?.("[data-help]")) return;
+        playUiSfx("click");
         this.mode = btn.dataset.chatMode || "auto";
         localStorage.setItem("jarvis_chat_mode", this.mode);
         this._syncModePills();
       });
     });
     this._syncModePills();
+
+    document.getElementById("btn-toggle-chat-sidebar")?.addEventListener("click", () => {
+      document.getElementById("panel-chat-root")?.classList.toggle("sidebar-collapsed");
+    });
+
+    window.addEventListener("jarvis:prefs-changed", (e) => {
+      const defMode = e.detail?.defaultChatMode;
+      if (defMode && !localStorage.getItem("jarvis_chat_mode")) {
+        this.mode = defMode;
+        this._syncModePills();
+      }
+    });
 
     this.elSend?.addEventListener("click", () => this.sendMessage());
     this.elInput?.addEventListener("keydown", (e) => {

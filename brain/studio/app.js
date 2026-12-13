@@ -1,12 +1,18 @@
 /**
- * JARVIS Unified AI OS Shell (/studio/app.js)
- * Coordinates 4 Views (Chat & Deep Research, IDE Workspace, Company & Office Game, Memory & Autonomy)
- * over a single authenticated SynapseBus WebSocket + REST client.
+ * JARVIS Unified AI OS Shell (/studio/app.js) — v6.1.0
  */
 
 import { ChatView } from "./js/chat_view.js";
 import { CompanyHqView } from "./js/company_hq.js";
-import { escapeHtml } from "./js/markdown.js";
+import {
+  applyTranslations,
+  applyUiPrefsToDom,
+  initHelpTooltipPortal,
+  loadUiPrefs,
+  playUiSfx,
+} from "./js/i18n_and_help.js";
+import { escapeHtml, renderColorizedDiff } from "./js/markdown.js";
+import { SettingsView } from "./js/settings_view.js";
 import { WorkspaceView } from "./js/workspace_view.js";
 
 const TOKEN_KEY = "jarvis_hud_token";
@@ -26,6 +32,11 @@ function initTokenFromUrl() {
 class JarvisStudioOS {
   constructor() {
     initTokenFromUrl();
+    const prefs = loadUiPrefs();
+    applyUiPrefsToDom(prefs);
+    initHelpTooltipPortal();
+    applyTranslations(prefs.lang);
+
     this.token = localStorage.getItem(TOKEN_KEY) || "";
     this.activeTab = localStorage.getItem(ACTIVE_TAB_KEY) || "chat";
     this.ws = null;
@@ -43,6 +54,7 @@ class JarvisStudioOS {
     this.chatView = new ChatView(ctx);
     this.workspaceView = new WorkspaceView(ctx);
     this.companyView = new CompanyHqView(ctx);
+    this.settingsView = new SettingsView(ctx);
 
     this._bindGlobalControls();
     this.connectWs();
@@ -55,7 +67,10 @@ class JarvisStudioOS {
 
   _bindGlobalControls() {
     document.querySelectorAll("[data-nav-tab]").forEach((btn) => {
-      btn.addEventListener("click", () => this.switchTab(btn.dataset.navTab));
+      btn.addEventListener("click", () => {
+        playUiSfx("click");
+        this.switchTab(btn.dataset.navTab);
+      });
     });
 
     document.getElementById("btn-token-modal")?.addEventListener("click", () => {
@@ -77,13 +92,12 @@ class JarvisStudioOS {
       this.chatView.init();
       this.workspaceView.init();
       this.companyView.refreshAll();
+      this.settingsView.onTabActivated();
     });
 
-    // Gatekeeper approval modal
     document.getElementById("btn-gate-approve")?.addEventListener("click", () => this.resolveGateApproval(true));
     document.getElementById("btn-gate-deny")?.addEventListener("click", () => this.resolveGateApproval(false));
 
-    // Memory & Nightly Tab 4 controls
     document.getElementById("btn-mem-recall")?.addEventListener("click", () => this.recallMemory());
     document.getElementById("form-mem-remember")?.addEventListener("submit", (e) => {
       e.preventDefault();
@@ -93,12 +107,11 @@ class JarvisStudioOS {
 
     // Cmd+K / Ctrl+K command palette
     const elCmd = document.getElementById("modal-cmdk");
-    const elCmdInp = document.getElementById("inp-cmdk");
-    const openCmdk = () => {
-      elCmd?.classList.remove("hidden");
-      elCmdInp?.focus();
-    };
-    document.getElementById("btn-open-cmdk")?.addEventListener("click", openCmdk);
+    const openCmdk = () => elCmd?.classList.remove("hidden");
+    document.getElementById("btn-open-cmdk")?.addEventListener("click", (e) => {
+      if (e.target.closest?.("[data-help]")) return;
+      openCmdk();
+    });
     elCmd?.addEventListener("click", (e) => {
       if (e.target === elCmd) elCmd.classList.add("hidden");
     });
@@ -146,6 +159,9 @@ class JarvisStudioOS {
     }
     if (this.activeTab === "memory") {
       this.refreshMemoryAndNightly();
+    }
+    if (this.activeTab === "settings") {
+      this.settingsView.onTabActivated();
     }
   }
 
@@ -237,34 +253,43 @@ class JarvisStudioOS {
     this.chatView.handleSynapseEvent(env);
   }
 
+  _setPillTextWithHelp(id, text, helpKey) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.innerHTML = `${escapeHtml(text)} <span class="help-q" tabindex="0" data-help="${helpKey}">?</span>`;
+  }
+
   _setWsBadge(online) {
     const el = document.getElementById("top-ws-badge");
     if (!el) return;
-    el.textContent = online ? "SYNAPSE LIVE" : "OFFLINE";
+    this._setPillTextWithHelp("top-ws-badge", online ? "SYNAPSE LIVE" : "OFFLINE", "tel_ws");
     el.classList.toggle("online", online);
   }
 
   _renderTelemetry(t) {
-    const set = (id, txt) => {
-      const el = document.getElementById(id);
-      if (el) el.textContent = txt;
-    };
-    if (t.cpu_temp_c != null) set("tel-cpu", `CPU ${Number(t.cpu_temp_c).toFixed(1)}°C`);
+    if (t.cpu_temp_c != null) {
+      this._setPillTextWithHelp("tel-cpu", `CPU ${Number(t.cpu_temp_c).toFixed(1)}°C`, "tel_cpu");
+    }
     if (t.ram_used_gib != null && t.ram_total_gib != null) {
-      set("tel-ram", `RAM ${Number(t.ram_used_gib).toFixed(1)}/${Number(t.ram_total_gib).toFixed(0)}G`);
+      this._setPillTextWithHelp(
+        "tel-ram",
+        `RAM ${Number(t.ram_used_gib).toFixed(1)}/${Number(t.ram_total_gib).toFixed(0)}G`,
+        "tel_ram"
+      );
     }
     if (t.gpu_vram_used_gib != null) {
-      set("tel-gtt", `GTT ${Number(t.gpu_vram_used_gib).toFixed(1)}G`);
+      this._setPillTextWithHelp("tel-gtt", `GTT ${Number(t.gpu_vram_used_gib).toFixed(1)}G`, "tel_gtt");
     }
   }
 
   async refreshHealth() {
     try {
       const h = await this.api("/health");
-      const mEl = document.getElementById("top-model-badge");
-      if (mEl) {
-        mEl.textContent = `${h.models?.primary || "30B-A3B"} + ${h.models?.fast || "1.7B"} · v${h.version || "6.0.0"}`;
-      }
+      this._setPillTextWithHelp(
+        "top-model-badge",
+        `${h.models?.primary || "30B-A3B"} + ${h.models?.fast || "1.7B"} · v${h.version || "6.1.0"}`,
+        "tel_models"
+      );
       if (h.telemetry) this._renderTelemetry(h.telemetry);
     } catch {
       // ignore until token entered on remote LAN
@@ -275,7 +300,12 @@ class JarvisStudioOS {
     const modal = document.getElementById("modal-gatekeeper");
     if (!modal || !req) return;
     document.getElementById("gate-summary").textContent = req.summary_tr || `${req.tool_name}: ${req.action}`;
-    document.getElementById("gate-diff").textContent = req.diff_preview || JSON.stringify(req.arguments || {}, null, 2);
+    const diffBox = document.getElementById("gate-diff");
+    if (diffBox) {
+      diffBox.innerHTML = req.diff_preview
+        ? renderColorizedDiff(req.diff_preview)
+        : `<pre class="md-pre">${escapeHtml(JSON.stringify(req.arguments || {}, null, 2))}</pre>`;
+    }
     const challengeBox = document.getElementById("gate-challenge-box");
     const challengeInput = document.getElementById("gate-challenge-input");
     if (Number(req.tier) === 2) {
@@ -304,10 +334,11 @@ class JarvisStudioOS {
       });
       document.getElementById("modal-gatekeeper")?.classList.add("hidden");
       this.pendingApproval = null;
-      this.toast(approved ? "Onay gonderildi!" : "Islem reddedildi.", "info");
+      playUiSfx("chime");
+      this.toast(approved ? "Onay gönderildi!" : "İşlem reddedildi.", "info");
       this.companyView.refreshAll();
     } catch (err) {
-      this.toast(`Onay hatasi: ${err.message}`, "error");
+      this.toast(`Onay hatası: ${err.message}`, "error");
     }
   }
 
@@ -403,7 +434,7 @@ class JarvisStudioOS {
         body: { action: "remember", category, subject, fact_text },
       });
       document.getElementById("inp-mem-text").value = "";
-      this.toast("Kalici bilgi grafigine islendi!", "info");
+      this.toast("Kalıcı bilgi grafiğine işlendi!", "info");
     } catch (err) {
       this.toast(err.message, "error");
     }
@@ -415,7 +446,7 @@ class JarvisStudioOS {
         method: "POST",
         body: { force: true },
       });
-      this.toast("NOCTURNE taramasi tamamlandi.", "info");
+      this.toast("NOCTURNE taraması tamamlandı.", "info");
       this.refreshMemoryAndNightly();
     } catch (err) {
       this.toast(err.message, "error");
