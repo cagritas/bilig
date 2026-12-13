@@ -953,6 +953,13 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
         principal = getattr(request.state, "principal", None)
         uid = principal.get("user_id") if principal else None
         urole = principal.get("role", "admin") if principal else "admin"
+        uname = (
+            (principal.get("display_name") or principal.get("username"))
+            if principal
+            else None
+        ) or ("Cagri" if urole == "admin" else "Kullanici")
+        if uname in {"System Admin", "Local Operator"}:
+            uname = "Cagri"
         if req.session_id:
             await _assert_session_access(req.session_id, principal)
         try:
@@ -971,6 +978,7 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
                 workspace_context=(None if urole != "admin" else req.workspace_context),
                 user_role=urole,
                 user_id=uid,
+                user_display_name=uname,
             )
         except TypeError:
             out = await runtime.loop.run_turn(
@@ -1304,14 +1312,18 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
             if user is None:
                 await ws.close(code=4401)
                 return
-            ws_principal = {"user_id": user["id"], "role": user["role"]}
+            ws_principal = {
+                "user_id": user["id"],
+                "role": user["role"],
+                "display_name": user.get("display_name") or user["username"],
+            }
         elif supplied and hmac.compare_digest(supplied, runtime.hud_token):
-            ws_principal = {"user_id": None, "role": "admin"}
+            ws_principal = {"user_id": None, "role": "admin", "display_name": "Cagri"}
         elif supplied:
             await ws.close(code=4403)
             return
         elif _is_loopback_host(client_host):
-            ws_principal = {"user_id": None, "role": "admin"}
+            ws_principal = {"user_id": None, "role": "admin", "display_name": "Cagri"}
         else:
             await ws.close(code=4403)
             return
@@ -1324,6 +1336,7 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
         await ws.accept()
         ws_uid = ws_principal["user_id"]
         ws_role = ws_principal["role"]
+        ws_display_name = ws_principal["display_name"]
 
         if session_id and ws_role != "admin":
             existing_s = await _get_session_record_safe(session_id)
@@ -1438,6 +1451,7 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
                                     workspace_context=ws_ctx_arg,
                                     user_role=ws_role,
                                     user_id=ws_uid,
+                                    user_display_name=ws_display_name,
                                 )
                             except TypeError:
                                 out = await runtime.loop.run_turn(

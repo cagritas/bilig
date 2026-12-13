@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import re
 from typing import Any
 
 import httpx
@@ -10,6 +11,20 @@ from bs4 import BeautifulSoup
 from pypdf import PdfReader
 
 from brain.tools.registry import ToolContext, ToolDefinition
+
+_TURKISH_CHARS_RE = re.compile(r"[çğıöşüÇĞİÖŞÜ]")
+_TURKISH_TOKEN_RE = re.compile(
+    r"\b(nedir|nerede|nereye|nerelere|nasil|nas[ıi]l|gezilecek|oneri|[öo]neri|tavsiye|fiyat|haber|hava|aydin|ayd[ıi]n|efeler|istanbul|ankara|izmir|bursa|antalya|icin|i[çc]in|olan|veya|ile|yarin|yar[ıi]n|bugun|bug[üu]n)\b",
+    re.IGNORECASE,
+)
+
+
+def _looks_turkish_query(query: str) -> bool:
+    """Return True if a web search query appears to be Turkish."""
+    q = (query or "").strip()
+    if not q:
+        return False
+    return bool(_TURKISH_CHARS_RE.search(q) or _TURKISH_TOKEN_RE.search(q))
 
 
 def _extract_clean_text(html: str, limit: int = 4500) -> str:
@@ -93,13 +108,23 @@ async def _handle_web_research(args: dict[str, Any], ctx: ToolContext) -> dict[s
         query = str(args.get("query", "")).strip()
         if not query:
             return {"error": "Arama sorgusu (query) bos olamaz."}
-        max_results = min(max(int(args.get("max_results", 5)), 1), 8)
-        resp = await client.get(
-            f"{base}/search",
-            params={"q": query, "format": "json"},
-        )
+        max_results = min(max(int(args.get("max_results", 6)), 1), 8)
+        req_params: dict[str, str] = {"q": query, "format": "json"}
+        explicit_lang = str(args.get("language") or "").strip()
+        if explicit_lang:
+            req_params["language"] = explicit_lang
+        elif _looks_turkish_query(query):
+            req_params["language"] = "tr-TR"
+
+        resp = await client.get(f"{base}/search", params=req_params)
         resp.raise_for_status()
         data = resp.json()
+        raw_results = data.get("results", [])
+        if not raw_results and "language" in req_params and not explicit_lang:
+            fallback_resp = await client.get(f"{base}/search", params={"q": query, "format": "json"})
+            fallback_resp.raise_for_status()
+            raw_results = fallback_resp.json().get("results", [])
+
         results = [
             {
                 "title": r.get("title", ""),
@@ -107,7 +132,7 @@ async def _handle_web_research(args: dict[str, Any], ctx: ToolContext) -> dict[s
                 "snippet": r.get("content", ""),
                 "engine": r.get("engine", ""),
             }
-            for r in data.get("results", [])[:max_results]
+            for r in raw_results[:max_results]
         ]
         return {"query": query, "result_count": len(results), "results": results}
 

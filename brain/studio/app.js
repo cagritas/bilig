@@ -53,6 +53,7 @@ class JarvisStudioOS {
       toast: (msg, kind) => this.toast(msg, kind),
       switchTab: (tab) => this.switchTab(tab),
       getToken: () => this.getToken(),
+      getUserBadge: () => this.getUserBadge(),
       syncUserPreferences: (prefs) => this.syncUserPreferences(prefs),
     };
 
@@ -72,6 +73,16 @@ class JarvisStudioOS {
 
   getToken() {
     return this.auth?.getActiveToken() || this.token || "";
+  }
+
+  getUserBadge() {
+    if (!this.currentUser || this.currentUser.role === "admin") return "CEO";
+    const src = (this.currentUser.display_name || this.currentUser.username || "U").trim();
+    const parts = src.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) {
+      return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+    }
+    return src.slice(0, 2).toUpperCase() || "U";
   }
 
   _updateGreeting() {

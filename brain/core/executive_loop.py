@@ -188,12 +188,14 @@ class ExecutiveLoop:
         workspace_context: dict[str, Any] | None = None,
         user_role: str = "admin",
         user_id: str | None = None,
+        user_display_name: str | None = None,
     ) -> TurnOutput:
         """Execute a complete user turn with streaming speech chunks and Gatekeeper safety."""
         turn_t0 = time.perf_counter()
         turn_id = uuid4().hex[:10]
         is_standard_user = (user_role != "admin")
         eff_allow_ag = False if is_standard_user else allow_antigravity
+        active_user_name = (user_display_name or ("Cagri" if not is_standard_user else "Kullanici")).strip()
 
         if self._hippocampus:
             try:
@@ -326,6 +328,11 @@ class ExecutiveLoop:
             prior_history = prior_history[-24:]
             self._session_kv_history[session_id] = list(prior_history)
 
+        web_grounding_active = bool(
+            getattr(decision, "needs_web_grounding", False)
+            and "search_web_local" in eff_tools
+            and self._registry.get("search_web_local") is not None
+        )
         system_prompt = build_static_system_prompt()
         turn_ctx = build_turn_context(
             telemetry=telemetry,
@@ -334,6 +341,8 @@ class ExecutiveLoop:
             include_telemetry=(False if is_standard_user else decision.needs_telemetry),
             knowledge_hits=knowledge_hits,
             playbooks=playbooks,
+            user_display_name=active_user_name,
+            needs_web_grounding=web_grounding_active,
         )
         if str(mode).strip().lower() == "deep_research":
             turn_ctx += (
@@ -344,7 +353,7 @@ class ExecutiveLoop:
             turn_ctx += _format_workspace_context_block(workspace_context)
         user_turn_msg: dict[str, Any] = {
             "role": "user",
-            "content": f"{turn_ctx}\n\n### Cagri'nin mesaji\n{user_message}" if not is_standard_user else f"{turn_ctx}\n\n### Kullanici mesaji\n{user_message}",
+            "content": f"{turn_ctx}\n\n### {active_user_name} mesaji\n{user_message}",
         }
         messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt}, *prior_history, user_turn_msg]
 

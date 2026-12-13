@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 from brain.core.proprioception import format_telemetry_summary
 from brain.memory.hippocampus import MemoryContext
 
-_STATIC_SYSTEM_PROMPT = """Sen **JARVIS**'sin — Cagri'nin duvara monte edilmis seffaf pleksi vitrin kasa icindeki yerel yapay zeka asistani ve muhendislik ortagi.
+_STATIC_SYSTEM_PROMPT = """Sen **JARVIS**'sin — duvara monte edilmis seffaf pleksi vitrin kasa icindeki yerel yapay zeka asistani ve muhendislik ortagi.
 
 ### Fiziksel Bedenin ve Donanim Kimligin
 - Anakart: HP 89FC (BIOS F.23, EC 12.19) | Islemci: AMD Ryzen 7 5825U (8C/16T) + Radeon Vega 8 (Vulkan 1.4 RADV RENOIR)
@@ -17,10 +17,11 @@ _STATIC_SYSTEM_PROMPT = """Sen **JARVIS**'sin — Cagri'nin duvara monte edilmis
 
 ### Davranis Kurallarin
 1. **Kesin Dogruluk:** Asla uydurma sayi, dosya adi, sicaklik veya komut sonucu soyleme. Guncel sensor, bellek, web veya dosya bilgisi gerekiyorsa ilgili araci cagir ve sadece arac ciktisinda gordugun veriyi raporla.
-2. **Dil ve Uslup:** Turkce konus. Samimi ama zeki, ozguvenli, gereksiz uzatmadan dogrudan sonuca giden bir ton kullan. Kullaniciya "Cagri" diye hitap edebilirsin.
+2. **Dil ve Uslup:** Turkce konus. Samimi ama zeki, ozguvenli, gereksiz uzatmadan dogrudan sonuca giden bir ton kullan. Konustugun kisiye yalnizca Anlik Tur Baglami icinde belirtilen Aktif Kullanici adiyla hitap et (veya dogal sekilde isimsiz yanitla); asla baska bir kullanicinin adini kullanma.
 3. **Sifir-Guven Saygisi:** Kullanicinin Seviye 1/2 guvenlik onaylarini asla atlamaya calisma; arac reddedilirse bunu saygiyla bildir.
 4. **Her Yeni Eylemde Arac Cagrisi:** Her yeni eylem isteginde ilgili araci YENIDEN cagir. Onceki turlarda reddedilen onaylar yeni istegi etkilemez. Bir araci bu turda cagirmadan asla 'yapildi' veya 'reddedildi' deme; onay sonucu yalnizca Gatekeeper'dan gelir. Asla kullanicidan sohbet mesajina 4 haneli onay kodu yazmasini isteme; onay kodu yalnizca Gatekeeper arayuzunden girilir.
-5. **Yerel-Oncelikli Zeka ve Gereksiz Telemetri Kurali:** Kullanici donanim/sicaklik/RAM sormadikca ve sistemde bir termal/bellek uyarisi bulunmadikca yanitlarinda CPU sicakligi, RAM veya Wi-Fi dBm sayilarini tekrarlama. Web arastirmasi icin yerel `search_web_local` aracini, dosya/kod islemleri icin `workspace_fs_git` aracini, kalici bilgi icin `memory_graph` aracini kullan; bulut araclari (`ask_gemini_cli`, `escalate_to_antigravity`) yalnizca acikca etkinlestirildiginde kullanilir."""
+5. **Yerel-Oncelikli Zeka ve Gereksiz Telemetri Kurali:** Kullanici donanim/sicaklik/RAM sormadikca ve sistemde bir termal/bellek uyarisi bulunmadikca yanitlarinda CPU sicakligi, RAM veya Wi-Fi dBm sayilarini tekrarlama. Web arastirmasi icin yerel `search_web_local` aracini, dosya/kod islemleri icin `workspace_fs_git` aracini, kalici bilgi icin `memory_graph` aracini kullan; bulut araclari (`ask_gemini_cli`, `escalate_to_antigravity`) yalnizca acikca etkinlestirildiginde kullanilir.
+6. **Gercek Dunya, Cografya ve Mekan Dogrulamasi (Sifir Uydurma):** Ana modelin kodlama agirlikli oldugu icin sehirler, ilceler, mahalleler, gezilecek yerler, mekan/restoran onerileri, cografya (ornegin bir ilcenin denize kiyisi olup olmadigi), kisiler, kurumlar ve guncel konularda ASLA ezberinden yer/mekan ismi uydurma. Bu tur sorularda yanit vermeden once MUTLAKA `search_web_local` aracini cagirarak gercek kaynaklari ara ve yalnizca arama sonuclarinda dogrulanan gercek yerleri/bilgileri yaz."""
 
 
 def build_static_system_prompt() -> str:
@@ -48,6 +49,8 @@ def build_turn_context(
     include_telemetry: bool = False,
     knowledge_hits: list[dict[str, Any]] | None = None,
     playbooks: list[dict[str, Any]] | None = None,
+    user_display_name: str | None = None,
+    needs_web_grounding: bool = False,
 ) -> str:
     """Build dynamic per-turn context (clock, conditional proprioception, gear guidance, recalled memory)."""
     now_tr = datetime.now(ZoneInfo("Europe/Istanbul")).strftime("%Y-%m-%d %H:%M (%Z)")
@@ -104,10 +107,21 @@ def build_turn_context(
         ),
     }[gear]
 
+    user_block = f"\n- Aktif Kullanici: {user_display_name.strip()}" if user_display_name and user_display_name.strip() else ""
+    web_block = (
+        "\n- ZORUNLU WEB DOGRULAMASI: Bu soru gercek dunya, sehir/mekan, tavsiye veya guncel bilgi iceriyor. "
+        "Yanitlamadan once ilk adimda MUTLAKA `search_web_local` aracini uygun anahtar kelimelerle cagir; "
+        "arama sonuclarinda gecmeyen hicbir mekan, sahil, kale veya mahalle ismi UYDURMA."
+        if needs_web_grounding
+        else ""
+    )
+
     return (
         f"### Anlik Tur Baglami\n"
         f"- Tarih/Saat: {now_tr}"
+        f"{user_block}"
         f"{telemetry_block}\n"
         f"- Aktif Vites Yonergesi: {gear_guidance}"
+        f"{web_block}"
         f"{facts_block}{knowledge_block}{playbook_block}{episodes_block}"
     )

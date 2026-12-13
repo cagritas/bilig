@@ -13,6 +13,17 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ---
 
+## [6.2.1] - 2026-12-14
+
+Web-Grounded Anti-Hallucination Routing, Turkish SearXNG Language Detection & Multi-User Persona Fixes
+
+### Fixed
+- **Web-Grounded Real-World Routing ([`brain/core/cortex_router.py`](brain/core/cortex_router.py), [`brain/core/persona.py`](brain/core/persona.py)):** Added `_WORLD_KNOWLEDGE_WEB_PATTERNS` and `needs_web_grounding` so geography, travel, place/venue, and recommendation prompts always enter Gear 2 with mandatory `search_web_local` grounding (preventing Coder-model location hallucinations), while also keeping `search_web_local` exposed in non-trivial Gear 1 turns.
+- **Multi-User Addressing & Chat Avatars ([`brain/core/persona.py`](brain/core/persona.py), [`brain/core/executive_loop.py`](brain/core/executive_loop.py), [`brain/api/server.py`](brain/api/server.py), [`brain/studio/app.js`](brain/studio/app.js), [`brain/studio/js/chat_view.js`](brain/studio/js/chat_view.js)):** Removed the hardcoded `"Cagri"` greeting/turn-header from static prompts and passed the authenticated user's `display_name` (`Aktif Kullanici`) plus dynamic user initials (`CEO` for admin, user initials for `role="user"`).
+- **Turkish SearXNG Grounding ([`brain/tools/web_research.py`](brain/tools/web_research.py)):** Added `_looks_turkish_query()` to automatically set `language="tr-TR"` on Turkish SearXNG queries with automatic un-filtered fallback if empty.
+
+---
+
 ## [6.2.0] - 2026-12-14
 
 Multi-User Auth & RBAC Isolation, Gemini-Style User Chat Portal, Admin Performance Analytics & ZeroTier Anywhere Access

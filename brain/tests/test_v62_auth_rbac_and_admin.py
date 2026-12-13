@@ -11,6 +11,7 @@ import pytest
 from brain.api.protocol import SynapseEnvelope
 from brain.api.server import create_app
 from brain.config import BrainSettings
+from brain.core.cortex_router import CortexRouter
 from brain.core.executive_loop import ExecutiveLoop
 from brain.security.bwrap_sandbox import BwrapSandbox
 from brain.security.policy_engine import PolicyEngine
@@ -18,7 +19,7 @@ from brain.tests.test_studio_mcp_and_openai import _StudioStubHippocampus
 from brain.tools.fs_git_ops import WORKSPACE_FS_GIT_TOOL
 from brain.tools.hardware_ops import HARDWARE_TOOL
 from brain.tools.registry import ToolRegistry
-from brain.tools.web_research import WEB_RESEARCH_TOOL
+from brain.tools.web_research import WEB_RESEARCH_TOOL, _looks_turkish_query
 from fastapi.testclient import TestClient
 
 
@@ -297,3 +298,65 @@ async def test_v62_executive_loop_strips_privileged_tools_for_standard_user(tmp_
     assert "workspace_fs_git" not in exposed_tools
     if exposed_tools:
         assert exposed_tools == ["search_web_local"]
+
+
+@pytest.mark.asyncio
+async def test_v621_web_grounding_routing_user_persona_and_turkish_searxng(tmp_path: Path) -> None:
+    router = CortexRouter()
+    prompt = "yarın aydında dolaşmak istiyorum sence nerelere uğramalıyım şu an efelerdeyim"
+    decision = router.route(prompt, ai_mode="local_only", mode="auto")
+    assert decision.gear == 2
+    assert decision.needs_web_grounding is True
+    assert "search_web_local" in decision.tool_names
+
+    assert _looks_turkish_query("aydın efelerde gezilecek yerler") is True
+    assert _looks_turkish_query("python asyncio gather docs") is False
+
+    seen_payloads: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_payloads.append(json.loads(request.content.decode("utf-8")))
+        sse = (
+            'data: {"choices":[{"index":0,"delta":{"content":"Beyza icin Efeler rotasi hazir."},"finish_reason":"stop"}]}\n\n'
+            "data: [DONE]\n\n"
+        )
+        return httpx.Response(200, content=sse.encode("utf-8"), headers={"content-type": "text/event-stream"})
+
+    mock_client = httpx.AsyncClient(base_url="http://mock-llm/v1", transport=httpx.MockTransport(handler))
+    settings = BrainSettings(runtime_dir=tmp_path, workspace_dir=tmp_path)
+    reg = ToolRegistry()
+    reg.register(HARDWARE_TOOL)
+    reg.register(WORKSPACE_FS_GIT_TOOL)
+    reg.register(WEB_RESEARCH_TOOL)
+    policy = PolicyEngine(hmac_secret=b"y" * 32, allowed_write_roots=(str(tmp_path),))
+    loop = ExecutiveLoop(
+        settings=settings,
+        registry=reg,
+        policy=policy,
+        sandbox=BwrapSandbox(runtime_dir=tmp_path),
+        llm_client=mock_client,
+    )
+
+    async def emit(_env: SynapseEnvelope) -> None:
+        return None
+
+    await loop.run_turn(
+        prompt,
+        emit=emit,
+        user_role="user",
+        user_id="beyza-uid",
+        user_display_name="Beyza",
+    )
+    await mock_client.aclose()
+
+    assert seen_payloads
+    req_msgs = seen_payloads[0]["messages"]
+    sys_msg = req_msgs[0]["content"]
+    usr_msg = req_msgs[-1]["content"]
+    assert 'Kullaniciya "Cagri" diye hitap' not in sys_msg
+    assert "### Cagri'nin mesaji" not in usr_msg
+    assert "Aktif Kullanici: Beyza" in usr_msg
+    assert "### Beyza mesaji" in usr_msg
+    assert "ZORUNLU WEB DOGRULAMASI" in usr_msg
+    assert [t["function"]["name"] for t in seen_payloads[0]["tools"]] == ["search_web_local"]
+

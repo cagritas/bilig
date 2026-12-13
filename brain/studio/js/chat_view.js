@@ -311,9 +311,10 @@ export class ChatView {
           ? `<div class="msg-user-text">${escapeHtml(m.content)}</div>`
           : `<div class="md-body">${renderMarkdown(m.content || (m.streaming ? "Yanıt üretiliyor..." : ""))}</div>`;
 
+        const userBadge = escapeHtml(this.ctx.getUserBadge?.() || "U");
         return `
           <div class="chat-bubble ${isUser ? "user" : "assistant"}">
-            <div class="chat-avatar">${isUser ? "CEO" : "J"}</div>
+            <div class="chat-avatar">${isUser ? userBadge : "J"}</div>
             <div class="chat-content">
               ${thoughtHtml}
               ${bodyHtml}

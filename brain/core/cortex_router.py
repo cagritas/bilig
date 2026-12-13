@@ -26,6 +26,17 @@ _GEAR2_PATTERNS = (
     re.compile(r"/(tmp|opt|home|etc|var)/"),
 )
 
+_WORLD_KNOWLEDGE_WEB_PATTERNS = (
+    re.compile(
+        r"\b(gezilecek|gezmek|gezi|dola[sş]\w*|u[ğg]ra\w*|mekan\w*|restoran\w*|kafe\w*|otel\w*|sahil\w*|plaj\w*|m[üu]ze\w*|antik|kale\w*|rota\w*|tatil\w*|nerede\w*|nereye|nerelere|nereleri|[sş]ehir\w*|il[çc]e\w*|mahalle\w*)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b([öo]ner\w*|tavsiye\w*|gidilecek|g[öo]r[üu]lecek|hava\s+durumu|etkinlik\w*|konser\w*|film\w*|dizi\w*|kitap\w*|yemek\w*|tarif\w*|lezzet\w*|n[üu]fus\w*)\b",
+        re.IGNORECASE,
+    ),
+)
+
 _CHAT_MEMORY_PATTERNS = (
     re.compile(r"\b(hat[ıi]rla|tercih|unutma|karar[ıi]m|severim|sevmem|de[ğg]i[sş]ti)\b", re.IGNORECASE),
 )
@@ -50,6 +61,7 @@ class RoutingDecision:
     needs_telemetry: bool = False
     skip_memory_embed: bool = False
     use_fast_model: bool = False
+    needs_web_grounding: bool = False
 
 
 class CortexRouter:
@@ -64,6 +76,7 @@ class CortexRouter:
     ) -> RoutingDecision:
         text = user_message.strip()
         needs_telemetry = any(p.search(text) for p in _TELEMETRY_PATTERNS)
+        needs_web = any(p.search(text) for p in _WORLD_KNOWLEDGE_WEB_PATTERNS)
         explicit_ag = bool(_EXPLICIT_ANTIGRAVITY_RE.search(text))
         explicit_gemini = bool(_EXPLICIT_GEMINI_RE.search(text))
         is_hybrid = str(ai_mode).strip().lower() == "hybrid"
@@ -77,6 +90,7 @@ class CortexRouter:
                 needs_telemetry=needs_telemetry,
                 skip_memory_embed=False,
                 use_fast_model=True,
+                needs_web_grounding=False,
             )
 
         if mode_norm == "deep_research":
@@ -90,6 +104,7 @@ class CortexRouter:
                 needs_telemetry=needs_telemetry,
                 skip_memory_embed=False,
                 use_fast_model=False,
+                needs_web_grounding=True,
             )
 
         if allow_antigravity and any(p.search(text) for p in _GEAR3_PATTERNS):
@@ -101,6 +116,7 @@ class CortexRouter:
                     needs_telemetry=needs_telemetry,
                     skip_memory_embed=False,
                     use_fast_model=False,
+                    needs_web_grounding=False,
                 )
             return RoutingDecision(
                 gear=2,
@@ -109,33 +125,40 @@ class CortexRouter:
                 needs_telemetry=needs_telemetry,
                 skip_memory_embed=False,
                 use_fast_model=False,
+                needs_web_grounding=needs_web,
             )
 
-        if any(p.search(text) for p in _GEAR2_PATTERNS):
+        if any(p.search(text) for p in _GEAR2_PATTERNS) or needs_web:
             gear2_tools = ["inspect_own_hardware", "search_web_local", "code_intel", "workspace_fs_git", "memory_graph"]
             if is_hybrid or explicit_gemini:
                 gear2_tools.insert(1, "ask_gemini_cli")
             return RoutingDecision(
                 gear=2,
-                reason="Arastirma, dosya/sistem islemi veya cok adimli planlama tespit edildi.",
+                reason=(
+                    "Gercek dunya / mekan / guncel bilgi arastirmasi tespit edildi (web dogrulamasi zorunlu)."
+                    if needs_web
+                    else "Arastirma, dosya/sistem islemi veya cok adimli planlama tespit edildi."
+                ),
                 tool_names=gear2_tools,
                 needs_telemetry=needs_telemetry,
                 skip_memory_embed=False,
                 use_fast_model=False,
+                needs_web_grounding=needs_web,
             )
 
         if any(p.search(text) for p in _CHAT_MEMORY_PATTERNS):
             return RoutingDecision(
                 gear=1,
                 reason="Hizli refleks ve zamansal hafiza guncelleme/hatirlama.",
-                tool_names=["inspect_own_hardware", "memory_graph"],
+                tool_names=["inspect_own_hardware", "search_web_local", "memory_graph"],
                 needs_telemetry=needs_telemetry,
                 skip_memory_embed=False,
                 use_fast_model=False,
+                needs_web_grounding=False,
             )
 
         is_trivial = bool(_TRIVIAL_CHAT_RE.match(text)) and not needs_telemetry
-        g1_tools = ["inspect_own_hardware", "memory_graph"]
+        g1_tools = ["inspect_own_hardware", "search_web_local", "memory_graph"]
         if is_hybrid or explicit_gemini:
             g1_tools.insert(1, "ask_gemini_cli")
         return RoutingDecision(
@@ -145,4 +168,5 @@ class CortexRouter:
             needs_telemetry=needs_telemetry,
             skip_memory_embed=is_trivial,
             use_fast_model=is_trivial,
+            needs_web_grounding=False,
         )
