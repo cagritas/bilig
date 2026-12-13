@@ -186,11 +186,20 @@ class ExecutiveLoop:
         allow_antigravity: bool = True,
         mode: str = "auto",
         workspace_context: dict[str, Any] | None = None,
+        user_role: str = "admin",
+        user_id: str | None = None,
     ) -> TurnOutput:
         """Execute a complete user turn with streaming speech chunks and Gatekeeper safety."""
+        turn_t0 = time.perf_counter()
         turn_id = uuid4().hex[:10]
+        is_standard_user = (user_role != "admin")
+        eff_allow_ag = False if is_standard_user else allow_antigravity
+
         if self._hippocampus:
-            session_id = await self._hippocampus.ensure_session(session_id, channel=channel)
+            try:
+                session_id = await self._hippocampus.ensure_session(session_id, channel=channel, user_id=user_id)
+            except TypeError:
+                session_id = await self._hippocampus.ensure_session(session_id, channel=channel)
         else:
             session_id = session_id or uuid4().hex
 
@@ -213,23 +222,29 @@ class ExecutiveLoop:
         try:
             decision = self._router.route(
                 user_message,
-                allow_antigravity=allow_antigravity,
+                allow_antigravity=eff_allow_ag,
                 ai_mode=self._settings.ai_mode,
                 mode=mode,
             )
         except TypeError:
             decision = self._router.route(
                 user_message,
-                allow_antigravity=allow_antigravity,
+                allow_antigravity=eff_allow_ag,
                 ai_mode=self._settings.ai_mode,
             )
+        eff_tools = (
+            [t for t in decision.tool_names if t == "search_web_local"]
+            if is_standard_user
+            else list(decision.tool_names)
+        )
+        eff_gear = 2 if (is_standard_user and decision.gear > 2) else decision.gear
         await _emit(
             SynapseEventType.ROUTER_GEAR,
             {
-                "gear": decision.gear,
+                "gear": eff_gear,
                 "mode": mode,
                 "reason": decision.reason,
-                "tools": decision.tool_names,
+                "tools": eff_tools,
                 "use_fast_model": decision.use_fast_model and (self._fast_llm is not None),
             },
         )
@@ -246,49 +261,50 @@ class ExecutiveLoop:
                 if session_id not in self._session_kv_history:
                     self._session_kv_history[session_id] = await self._hippocampus.get_recent_messages(session_id, limit=8)
 
-                if not decision.skip_memory_embed and len(user_message.strip()) >= 4:
+                if not is_standard_user and not decision.skip_memory_embed and len(user_message.strip()) >= 4:
                     query_vec = await self._hippocampus._embedder.embed(user_message)
 
-                async def _load_telemetry() -> dict[str, Any]:
-                    return await get_cached_telemetry(self._settings.telemetry_interval_s)
+                if not is_standard_user:
+                    async def _load_telemetry() -> dict[str, Any]:
+                        return await get_cached_telemetry(self._settings.telemetry_interval_s)
 
-                async def _load_memory() -> MemoryContext:
-                    if query_vec is None:
-                        return MemoryContext()
-                    return await self._hippocampus.recall_context(
-                        query=user_message,
-                        top_facts=5,
-                        top_episodes=3,
-                        exclude_session_id=session_id,
-                        precomputed_vec=query_vec,
+                    async def _load_memory() -> MemoryContext:
+                        if query_vec is None:
+                            return MemoryContext()
+                        return await self._hippocampus.recall_context(
+                            query=user_message,
+                            top_facts=5,
+                            top_episodes=3,
+                            exclude_session_id=session_id,
+                            precomputed_vec=query_vec,
+                        )
+
+                    async def _load_knowledge() -> list[dict[str, Any]]:
+                        if query_vec is None or eff_gear < 2:
+                            return []
+                        return await self._hippocampus.search_knowledge_cache(
+                            query=user_message,
+                            min_similarity=self._settings.knowledge_cache_sim_threshold,
+                            limit=2,
+                            precomputed_vec=query_vec,
+                        )
+
+                    async def _load_playbooks() -> list[dict[str, Any]]:
+                        if query_vec is None or eff_gear < 2:
+                            return []
+                        return await self._hippocampus.recall_playbooks(
+                            query=user_message,
+                            min_similarity=self._settings.playbook_sim_threshold,
+                            limit=2,
+                            precomputed_vec=query_vec,
+                        )
+
+                    telemetry, memory, knowledge_hits, playbooks = await asyncio.gather(
+                        _load_telemetry(),
+                        _load_memory(),
+                        _load_knowledge(),
+                        _load_playbooks(),
                     )
-
-                async def _load_knowledge() -> list[dict[str, Any]]:
-                    if query_vec is None or decision.gear < 2:
-                        return []
-                    return await self._hippocampus.search_knowledge_cache(
-                        query=user_message,
-                        min_similarity=self._settings.knowledge_cache_sim_threshold,
-                        limit=2,
-                        precomputed_vec=query_vec,
-                    )
-
-                async def _load_playbooks() -> list[dict[str, Any]]:
-                    if query_vec is None or decision.gear < 2:
-                        return []
-                    return await self._hippocampus.recall_playbooks(
-                        query=user_message,
-                        min_similarity=self._settings.playbook_sim_threshold,
-                        limit=2,
-                        precomputed_vec=query_vec,
-                    )
-
-                telemetry, memory, knowledge_hits, playbooks = await asyncio.gather(
-                    _load_telemetry(),
-                    _load_memory(),
-                    _load_knowledge(),
-                    _load_playbooks(),
-                )
                 user_save_task = asyncio.create_task(
                     self._hippocampus.append_message(
                         session_id,
@@ -299,9 +315,10 @@ class ExecutiveLoop:
                     )
                 )
             except Exception as exc:
-                telemetry = await get_cached_telemetry(self._settings.telemetry_interval_s)
+                if not is_standard_user:
+                    telemetry = await get_cached_telemetry(self._settings.telemetry_interval_s)
                 await _emit(SynapseEventType.THOUGHT_STEP, {"text": f"Hafiza okuma uyarisi: {exc}"})
-        else:
+        elif not is_standard_user:
             telemetry = await get_cached_telemetry(self._settings.telemetry_interval_s)
 
         prior_history = self._session_kv_history.get(session_id, [])
@@ -313,8 +330,8 @@ class ExecutiveLoop:
         turn_ctx = build_turn_context(
             telemetry=telemetry,
             memory=memory,
-            gear=decision.gear,
-            include_telemetry=decision.needs_telemetry,
+            gear=eff_gear,
+            include_telemetry=(False if is_standard_user else decision.needs_telemetry),
             knowledge_hits=knowledge_hits,
             playbooks=playbooks,
         )
@@ -323,26 +340,27 @@ class ExecutiveLoop:
                 "\n- Derin Arastirma Modu Aktif: Gerekli web/kod aramalarini yap, bulgulari "
                 "basliklar ve maddeler halinde yapilandir ve kaynak baglantilarini belirt."
             )
-        turn_ctx += _format_workspace_context_block(workspace_context)
+        if not is_standard_user:
+            turn_ctx += _format_workspace_context_block(workspace_context)
         user_turn_msg: dict[str, Any] = {
             "role": "user",
-            "content": f"{turn_ctx}\n\n### Cagri'nin mesaji\n{user_message}",
+            "content": f"{turn_ctx}\n\n### Cagri'nin mesaji\n{user_message}" if not is_standard_user else f"{turn_ctx}\n\n### Kullanici mesaji\n{user_message}",
         }
         messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt}, *prior_history, user_turn_msg]
 
-        if decision.gear == 2:
+        if eff_gear == 2:
             await _emit(
                 SynapseEventType.THOUGHT_STEP,
                 {"text": "Vites 2 aktif: Gerekli arac adimlari planlanip sifir-guven denetimiyle yurutulecek."},
             )
-        elif decision.gear == 3:
+        elif eff_gear == 3:
             await _emit(
                 SynapseEventType.THOUGHT_STEP,
                 {"text": "Vites 3 aktif: Gorev ust-akil Antigravity ajanina hazirlaniyor (Seviye 1 onayli)."},
             )
 
         use_fast = decision.use_fast_model and (self._fast_llm is not None)
-        tool_schemas = [] if use_fast else self._registry.openai_schemas(decision.tool_names)
+        tool_schemas = [] if use_fast else self._registry.openai_schemas(eff_tools)
         tool_ctx = ToolContext(
             settings=self._settings,
             hippocampus=self._hippocampus,
@@ -356,6 +374,7 @@ class ExecutiveLoop:
         first_ttft_ms: float | None = None
         last_timings: dict[str, Any] = {}
         tool_history: list[dict[str, Any]] = []
+        used_fast_actual = False
 
         for step in range(self._settings.max_react_steps):
             if step == 0 and use_fast and self._fast_llm is not None:
@@ -368,8 +387,9 @@ class ExecutiveLoop:
                         model_name=self._settings.fast_llm_model_name,
                         max_tokens=1024 if str(mode).strip().lower() == "fast" else 512,
                     )
+                    used_fast_actual = True
                 except Exception:
-                    tool_schemas = self._registry.openai_schemas(decision.tool_names)
+                    tool_schemas = self._registry.openai_schemas(eff_tools)
                     llm_res = await self._stream_llm_turn(messages, tool_schemas, _emit)
             else:
                 llm_res = await self._stream_llm_turn(messages, tool_schemas, _emit)
@@ -440,6 +460,18 @@ class ExecutiveLoop:
         if len(kv_tail) > 24:
             self._session_kv_history[session_id] = kv_tail[-24:]
 
+        latency_ms = round((time.perf_counter() - turn_t0) * 1000.0, 1)
+        completion_tokens = int(last_timings.get("predicted_n") or max(1, len(final_text) // 4))
+        prompt_tokens = int(last_timings.get("prompt_n") or max(1, len(user_message) // 4))
+        tok_s = round(
+            float(
+                last_timings.get("predicted_per_second")
+                or (completion_tokens / max(0.05, latency_ms / 1000.0))
+            ),
+            2,
+        )
+        model_used = self._settings.fast_llm_model_name if used_fast_actual else self._settings.llm_model_name
+
         sources = _extract_sources_from_tools(tool_history)
         compact_tools = [
             {
@@ -450,9 +482,14 @@ class ExecutiveLoop:
             for t in tool_history
         ]
         msg_metadata = {
-            "gear": decision.gear,
+            "gear": eff_gear,
             "mode": mode,
+            "model_used": model_used,
             "ttft_ms": first_ttft_ms,
+            "latency_ms": latency_ms,
+            "tok_s": tok_s,
+            "completion_tokens": completion_tokens,
+            "prompt_tokens": prompt_tokens,
             "timings": last_timings,
             "thought_steps": thought_steps,
             "tool_history": compact_tools,
@@ -465,7 +502,7 @@ class ExecutiveLoop:
                     session_id,
                     "assistant",
                     final_text,
-                    embed_text=(not decision.skip_memory_embed),
+                    embed_text=(not is_standard_user and not decision.skip_memory_embed),
                     metadata=msg_metadata,
                 )
             except TypeError:
@@ -474,14 +511,14 @@ class ExecutiveLoop:
                         session_id,
                         "assistant",
                         final_text,
-                        embed_text=(not decision.skip_memory_embed),
+                        embed_text=(not is_standard_user and not decision.skip_memory_embed),
                     )
                 except Exception:
                     pass
             except Exception:
                 pass
 
-        if self._hippocampus and decision.gear >= 2 and tool_history:
+        if self._hippocampus and not is_standard_user and eff_gear >= 2 and tool_history:
             all_ok = all(
                 not isinstance(item.get("result"), dict) or not item["result"].get("error")
                 for item in tool_history
@@ -498,7 +535,7 @@ class ExecutiveLoop:
                     await self._hippocampus.record_playbook(
                         intent_pattern=user_message,
                         tool_chain=chain,
-                        notes_tr=f"Vites {decision.gear} basarili zincir ({len(chain)} adim)",
+                        notes_tr=f"Vites {eff_gear} basarili zincir ({len(chain)} adim)",
                         success=True,
                         precomputed_vec=query_vec,
                     )
@@ -509,9 +546,12 @@ class ExecutiveLoop:
             SynapseEventType.FINAL_RESPONSE,
             {
                 "text": final_text,
-                "gear": decision.gear,
+                "gear": eff_gear,
                 "mode": mode,
+                "model_used": model_used,
                 "ttft_ms": first_ttft_ms,
+                "latency_ms": latency_ms,
+                "tok_s": tok_s,
                 "timings": last_timings,
                 "tool_count": len(tool_history),
                 "thought_steps": thought_steps,
@@ -522,7 +562,7 @@ class ExecutiveLoop:
         return TurnOutput(
             session_id=session_id,
             turn_id=turn_id,
-            gear=decision.gear,
+            gear=eff_gear,
             response_text=final_text,
             ttft_ms=first_ttft_ms,
             timings=last_timings,

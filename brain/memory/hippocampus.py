@@ -81,15 +81,17 @@ class Hippocampus:
         title: str = "",
         agent_id: str | None = None,
         project_slug: str | None = None,
+        user_id: str | None = None,
     ) -> str:
         """Return an existing session UUID or insert a new session row."""
         pool = self._require_pool()
         sid = uuid.UUID(session_id) if session_id else uuid.uuid4()
+        uid = uuid.UUID(user_id) if user_id else None
         async with pool.acquire() as conn:
             await conn.execute(
                 """
-                INSERT INTO sessions (id, channel, title, agent_id, project_slug)
-                VALUES ($1, $2, $3, $4, $5)
+                INSERT INTO sessions (id, channel, title, agent_id, project_slug, user_id)
+                VALUES ($1, $2, $3, $4, $5, $6)
                 ON CONFLICT (id) DO NOTHING
                 """,
                 sid,
@@ -97,6 +99,7 @@ class Hippocampus:
                 title[:160],
                 agent_id,
                 project_slug,
+                uid,
             )
         return str(sid)
 
@@ -134,6 +137,7 @@ class Hippocampus:
         return int(row["id"])
 
     def _row_to_session_dict(self, r: asyncpg.Record) -> dict[str, Any]:
+        uid = r["user_id"] if "user_id" in r else None
         return {
             "id": str(r["id"]),
             "channel": r["channel"],
@@ -142,6 +146,7 @@ class Hippocampus:
             "archived": bool(r["archived"]),
             "agent_id": r["agent_id"],
             "project_slug": r["project_slug"],
+            "user_id": str(uid) if uid else None,
             "metadata": self._decode_json_val(r["metadata"], {}),
             "started_at": r["started_at"].astimezone(UTC).isoformat(),
             "updated_at": r["updated_at"].astimezone(UTC).isoformat(),
@@ -156,15 +161,17 @@ class Hippocampus:
         title: str = "",
         agent_id: str | None = None,
         project_slug: str | None = None,
+        user_id: str | None = None,
     ) -> dict[str, Any]:
         pool = self._require_pool()
         sid = uuid.uuid4()
+        uid = uuid.UUID(user_id) if user_id else None
         async with pool.acquire() as conn:
             r = await conn.fetchrow(
                 """
-                INSERT INTO sessions (id, channel, title, agent_id, project_slug)
-                VALUES ($1, $2, $3, $4, $5)
-                RETURNING id, channel, title, pinned, archived, agent_id, project_slug,
+                INSERT INTO sessions (id, channel, title, agent_id, project_slug, user_id)
+                VALUES ($1, $2, $3, $4, $5, $6)
+                RETURNING id, channel, title, pinned, archived, agent_id, project_slug, user_id,
                           metadata, started_at, updated_at, 0::bigint AS message_count, ''::text AS preview
                 """,
                 sid,
@@ -172,6 +179,7 @@ class Hippocampus:
                 title[:160],
                 agent_id,
                 project_slug,
+                uid,
             )
         return self._row_to_session_dict(r)
 
@@ -182,7 +190,7 @@ class Hippocampus:
             r = await conn.fetchrow(
                 """
                 SELECT s.id, s.channel, s.title, s.pinned, s.archived, s.agent_id,
-                       s.project_slug, s.metadata, s.started_at, s.updated_at,
+                       s.project_slug, s.user_id, s.metadata, s.started_at, s.updated_at,
                        (SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id) AS message_count,
                        COALESCE((
                            SELECT LEFT(m.content, 120) FROM messages m
@@ -200,15 +208,19 @@ class Hippocampus:
         limit: int = 40,
         query: str | None = None,
         include_archived: bool = False,
+        *,
+        user_id: str | None = None,
+        include_unowned: bool = True,
     ) -> list[dict[str, Any]]:
         pool = self._require_pool()
         lim = max(1, min(100, limit))
         q = (query or "").strip()
+        uid = uuid.UUID(user_id) if user_id else None
         async with pool.acquire() as conn:
             rows = await conn.fetch(
                 """
                 SELECT s.id, s.channel, s.title, s.pinned, s.archived, s.agent_id,
-                       s.project_slug, s.metadata, s.started_at, s.updated_at,
+                       s.project_slug, s.user_id, s.metadata, s.started_at, s.updated_at,
                        (SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id) AS message_count,
                        COALESCE((
                            SELECT LEFT(m.content, 120) FROM messages m
@@ -216,6 +228,11 @@ class Hippocampus:
                        ), '') AS preview
                 FROM sessions s
                 WHERE ($1 OR s.archived = FALSE)
+                  AND (
+                    $4::uuid IS NULL
+                    OR s.user_id = $4::uuid
+                    OR ($5 AND s.user_id IS NULL)
+                  )
                   AND (
                     $2 = ''
                     OR s.title ILIKE '%' || $2 || '%'
@@ -230,6 +247,8 @@ class Hippocampus:
                 include_archived,
                 q,
                 lim,
+                uid,
+                bool(include_unowned),
             )
         return [self._row_to_session_dict(r) for r in rows]
 
@@ -1511,3 +1530,205 @@ class Hippocampus:
         async with pool.acquire() as conn:
             res = await conn.execute("DELETE FROM company_directives WHERE id = $1", uuid.UUID(directive_id))
         return res.endswith("1")
+
+    # --- Phase 8 (v6.2.0): Multi-User Accounts & Per-User Performance Analytics ---
+
+    def _row_to_app_user_dict(self, r: asyncpg.Record) -> dict[str, Any]:
+        return {
+            "id": str(r["id"]),
+            "username": r["username"],
+            "display_name": r["display_name"] or r["username"],
+            "password_hash": r["password_hash"],
+            "role": r["role"],
+            "is_active": bool(r["is_active"]),
+            "token_version": int(r["token_version"]),
+            "preferences": self._decode_json_val(
+                r["preferences"],
+                {"lang": "tr", "theme": "stark-crimson", "scale": "normal"},
+            ),
+            "created_at": r["created_at"].astimezone(UTC).isoformat(),
+            "last_login_at": r["last_login_at"].astimezone(UTC).isoformat() if r["last_login_at"] else None,
+        }
+
+    async def create_app_user(
+        self,
+        *,
+        username: str,
+        display_name: str,
+        password_hash: str,
+        role: str = "user",
+        preferences: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        pool = self._require_pool()
+        uid = uuid.uuid4()
+        prefs = json.dumps(
+            preferences or {"lang": "tr", "theme": "stark-crimson", "scale": "normal"},
+            ensure_ascii=False,
+        )
+        async with pool.acquire() as conn:
+            r = await conn.fetchrow(
+                """
+                INSERT INTO app_users (id, username, display_name, password_hash, role, preferences)
+                VALUES ($1, $2, $3, $4, $5, $6::jsonb)
+                RETURNING *
+                """,
+                uid,
+                username.strip(),
+                (display_name or username).strip()[:80],
+                password_hash,
+                role,
+                prefs,
+            )
+        return self._row_to_app_user_dict(r)
+
+    async def get_app_user_by_username(self, username: str) -> dict[str, Any] | None:
+        pool = self._require_pool()
+        async with pool.acquire() as conn:
+            r = await conn.fetchrow(
+                "SELECT * FROM app_users WHERE lower(username) = lower($1)",
+                username.strip(),
+            )
+        return self._row_to_app_user_dict(r) if r else None
+
+    async def get_app_user_by_id(self, user_id: str) -> dict[str, Any] | None:
+        pool = self._require_pool()
+        async with pool.acquire() as conn:
+            r = await conn.fetchrow("SELECT * FROM app_users WHERE id = $1", uuid.UUID(user_id))
+        return self._row_to_app_user_dict(r) if r else None
+
+    async def count_admin_users(self) -> int:
+        pool = self._require_pool()
+        async with pool.acquire() as conn:
+            cnt = await conn.fetchval("SELECT COUNT(*) FROM app_users WHERE role = 'admin' AND is_active = TRUE")
+        return int(cnt or 0)
+
+    async def has_any_app_users(self) -> bool:
+        pool = self._require_pool()
+        async with pool.acquire() as conn:
+            cnt = await conn.fetchval("SELECT COUNT(*) FROM app_users")
+        return int(cnt or 0) > 0
+
+    async def touch_app_user_login(self, user_id: str) -> None:
+        pool = self._require_pool()
+        async with pool.acquire() as conn:
+            await conn.execute("UPDATE app_users SET last_login_at = NOW() WHERE id = $1", uuid.UUID(user_id))
+
+    async def update_app_user(
+        self,
+        user_id: str,
+        *,
+        display_name: str | None = None,
+        role: str | None = None,
+        is_active: bool | None = None,
+        password_hash: str | None = None,
+        bump_token_version: bool = False,
+        preferences: dict[str, Any] | None = None,
+    ) -> dict[str, Any] | None:
+        pool = self._require_pool()
+        set_clauses: list[str] = []
+        params: list[Any] = [uuid.UUID(user_id)]
+        idx = 2
+        if display_name is not None:
+            set_clauses.append(f"display_name = ${idx}")
+            params.append(display_name.strip()[:80])
+            idx += 1
+        if role is not None:
+            set_clauses.append(f"role = ${idx}")
+            params.append(role)
+            idx += 1
+        if is_active is not None:
+            set_clauses.append(f"is_active = ${idx}")
+            params.append(bool(is_active))
+            idx += 1
+        if password_hash is not None:
+            set_clauses.append(f"password_hash = ${idx}")
+            params.append(password_hash)
+            idx += 1
+        if bump_token_version:
+            set_clauses.append("token_version = token_version + 1")
+        if preferences is not None:
+            set_clauses.append(f"preferences = preferences || ${idx}::jsonb")
+            params.append(json.dumps(preferences, ensure_ascii=False))
+            idx += 1
+        if not set_clauses:
+            return await self.get_app_user_by_id(user_id)
+        sql = f"UPDATE app_users SET {', '.join(set_clauses)} WHERE id = $1 RETURNING *"
+        async with pool.acquire() as conn:
+            r = await conn.fetchrow(sql, *params)
+        return self._row_to_app_user_dict(r) if r else None
+
+    async def delete_app_user(self, user_id: str) -> bool:
+        pool = self._require_pool()
+        async with pool.acquire() as conn:
+            res = await conn.execute("DELETE FROM app_users WHERE id = $1", uuid.UUID(user_id))
+        return res.endswith("1")
+
+    async def list_app_users_with_analytics(self) -> list[dict[str, Any]]:
+        pool = self._require_pool()
+        async with pool.acquire() as conn:
+            rows = await conn.fetch(
+                """
+                SELECT
+                    u.id, u.username, u.display_name, u.role, u.is_active,
+                    u.preferences, u.created_at, u.last_login_at,
+                    COUNT(DISTINCT s.id) AS session_count,
+                    COUNT(m.id) FILTER (WHERE m.role = 'user') AS user_messages,
+                    COUNT(m.id) FILTER (WHERE m.role = 'assistant') AS assistant_messages,
+                    COALESCE(AVG((m.metadata->>'ttft_ms')::double precision)
+                        FILTER (WHERE m.role = 'assistant' AND m.metadata ? 'ttft_ms' AND (m.metadata->>'ttft_ms') ~ '^[0-9.]+$'), 0) AS avg_ttft_ms,
+                    COALESCE(AVG((m.metadata->>'tok_s')::double precision)
+                        FILTER (WHERE m.role = 'assistant' AND m.metadata ? 'tok_s' AND (m.metadata->>'tok_s') ~ '^[0-9.]+$'), 0) AS avg_tok_s,
+                    COALESCE(AVG((m.metadata->>'latency_ms')::double precision)
+                        FILTER (WHERE m.role = 'assistant' AND m.metadata ? 'latency_ms' AND (m.metadata->>'latency_ms') ~ '^[0-9.]+$'), 0) AS avg_latency_ms,
+                    COALESCE(SUM((m.metadata->>'completion_tokens')::bigint)
+                        FILTER (WHERE m.role = 'assistant' AND m.metadata ? 'completion_tokens' AND (m.metadata->>'completion_tokens') ~ '^[0-9]+$'), 0) AS completion_tokens,
+                    COALESCE(SUM((m.metadata->>'prompt_tokens')::bigint)
+                        FILTER (WHERE m.role = 'assistant' AND m.metadata ? 'prompt_tokens' AND (m.metadata->>'prompt_tokens') ~ '^[0-9]+$'), 0) AS prompt_tokens,
+                    COUNT(m.id) FILTER (WHERE m.role = 'assistant' AND m.metadata->>'mode' = 'fast') AS fast_turns,
+                    COUNT(m.id) FILTER (WHERE m.role = 'assistant' AND m.metadata->>'mode' = 'deep_research') AS deep_turns,
+                    MAX(m.created_at) AS last_active_at
+                FROM app_users u
+                LEFT JOIN sessions s ON s.user_id = u.id
+                LEFT JOIN messages m ON m.session_id = s.id
+                GROUP BY u.id
+                ORDER BY u.role ASC, u.created_at ASC
+                """
+            )
+        out: list[dict[str, Any]] = []
+        for r in rows:
+            ct = int(r["completion_tokens"] or 0)
+            pt = int(r["prompt_tokens"] or 0)
+            out.append(
+                {
+                    "id": str(r["id"]),
+                    "username": r["username"],
+                    "display_name": r["display_name"] or r["username"],
+                    "role": r["role"],
+                    "is_active": bool(r["is_active"]),
+                    "preferences": self._decode_json_val(r["preferences"], {}),
+                    "created_at": r["created_at"].astimezone(UTC).isoformat(),
+                    "last_login_at": r["last_login_at"].astimezone(UTC).isoformat() if r["last_login_at"] else None,
+                    "session_count": int(r["session_count"] or 0),
+                    "user_messages": int(r["user_messages"] or 0),
+                    "assistant_messages": int(r["assistant_messages"] or 0),
+                    "avg_ttft_ms": round(float(r["avg_ttft_ms"] or 0.0), 1),
+                    "avg_tok_s": round(float(r["avg_tok_s"] or 0.0), 2),
+                    "avg_latency_ms": round(float(r["avg_latency_ms"] or 0.0), 1),
+                    "total_tokens": ct + pt,
+                    "completion_tokens": ct,
+                    "prompt_tokens": pt,
+                    "fast_turns": int(r["fast_turns"] or 0),
+                    "deep_turns": int(r["deep_turns"] or 0),
+                    "last_active_at": r["last_active_at"].astimezone(UTC).isoformat() if r["last_active_at"] else None,
+                }
+            )
+        return out
+
+    async def list_sessions_for_user_admin(self, user_id: str, limit: int = 60) -> list[dict[str, Any]]:
+        return await self.list_sessions(
+            limit=limit,
+            query=None,
+            include_archived=True,
+            user_id=user_id,
+            include_unowned=False,
+        )

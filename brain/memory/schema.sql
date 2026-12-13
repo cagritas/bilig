@@ -3,6 +3,23 @@
 CREATE EXTENSION IF NOT EXISTS vector;
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
+-- Phase 8 (v6.2.0): Multi-User Accounts, RBAC & Gemini-Style User Portal
+CREATE TABLE IF NOT EXISTS app_users (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    username TEXT NOT NULL UNIQUE,
+    display_name TEXT NOT NULL DEFAULT '',
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user')),
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    token_version INT NOT NULL DEFAULT 1,
+    preferences JSONB NOT NULL DEFAULT '{"lang": "tr", "theme": "stark-crimson", "scale": "normal"}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_login_at TIMESTAMPTZ NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_app_users_username_lower
+    ON app_users (lower(username));
+
 CREATE TABLE IF NOT EXISTS sessions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -15,10 +32,14 @@ ALTER TABLE sessions ADD COLUMN IF NOT EXISTS pinned BOOLEAN NOT NULL DEFAULT FA
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS archived BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS agent_id TEXT NULL;
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS project_slug TEXT NULL;
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS user_id UUID NULL REFERENCES app_users(id) ON DELETE CASCADE;
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
 
 CREATE INDEX IF NOT EXISTS idx_sessions_list
     ON sessions (archived, pinned DESC, updated_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_sessions_user_list
+    ON sessions (user_id, archived, pinned DESC, updated_at DESC);
 
 CREATE TABLE IF NOT EXISTS messages (
     id BIGSERIAL PRIMARY KEY,

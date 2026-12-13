@@ -107,6 +107,9 @@ class BrainSettings(BaseSettings):
     nightly_max_cpu_temp_c: float = 58.0
     nightly_check_interval_s: float = 900.0
 
+    # Phase 8 (v6.2.0): Multi-User Registration & RBAC Portal
+    allow_user_registration: bool = True
+
 
 def ensure_hmac_secret(secret_path: Path) -> bytes:
     """Load or create a persistent 32-byte HMAC secret with 0600 permissions."""

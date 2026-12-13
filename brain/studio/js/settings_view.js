@@ -40,10 +40,17 @@ export class SettingsView {
     document.getElementById("set-show-help")?.addEventListener("change", (e) => {
       this.updatePref("showHelpIcons", Boolean(e.target.checked));
     });
+    document.getElementById("user-pref-show-help")?.addEventListener("change", (e) => {
+      this.updatePref("showHelpIcons", Boolean(e.target.checked));
+    });
     document.getElementById("set-hud-glow")?.addEventListener("change", (e) => {
       this.updatePref("hudGlow", Boolean(e.target.checked));
     });
     document.getElementById("set-sfx")?.addEventListener("change", (e) => {
+      this.updatePref("sfxEnabled", Boolean(e.target.checked));
+      if (e.target.checked) playUiSfx("chime");
+    });
+    document.getElementById("user-pref-sfx")?.addEventListener("change", (e) => {
       this.updatePref("sfxEnabled", Boolean(e.target.checked));
       if (e.target.checked) playUiSfx("chime");
     });
@@ -89,6 +96,9 @@ export class SettingsView {
   updatePref(key, val) {
     this.prefs = saveUiPrefs({ ...this.prefs, [key]: val });
     this.syncUiFromPrefs();
+    if (key === "lang" || key === "theme" || key === "scale") {
+      this.ctx.syncUserPreferences?.(this.prefs);
+    }
   }
 
   syncUiFromPrefs() {
@@ -112,8 +122,10 @@ export class SettingsView {
       if (el) el.value = v;
     };
     setCheck("set-show-help", this.prefs.showHelpIcons);
+    setCheck("user-pref-show-help", this.prefs.showHelpIcons);
     setCheck("set-hud-glow", this.prefs.hudGlow);
     setCheck("set-sfx", this.prefs.sfxEnabled);
+    setCheck("user-pref-sfx", this.prefs.sfxEnabled);
     setCheck("set-office-fps", this.prefs.officeShowFps);
     setCheck("set-office-roam", this.prefs.officeIdleRoam);
     setVal("set-default-chat-mode", this.prefs.defaultChatMode || "auto");
@@ -141,6 +153,10 @@ export class SettingsView {
       setVal("be-nightly-temp", s.nightly_max_cpu_temp_c);
       const nEl = document.getElementById("be-enable-nightly");
       if (nEl) nEl.checked = Boolean(s.enable_nightly_rnd);
+      const regEl = document.getElementById("be-allow-registration");
+      if (regEl && s.allow_user_registration !== undefined) {
+        regEl.checked = Boolean(s.allow_user_registration);
+      }
     } catch {
       // Offline / awaiting LAN token
     }
@@ -155,6 +171,7 @@ export class SettingsView {
       company_min_review_score: Number(document.getElementById("be-review-score")?.value || 85),
       nightly_max_cpu_temp_c: Number(document.getElementById("be-nightly-temp")?.value || 58),
       enable_nightly_rnd: Boolean(document.getElementById("be-enable-nightly")?.checked),
+      allow_user_registration: Boolean(document.getElementById("be-allow-registration")?.checked ?? true),
     };
     try {
       await this.ctx.api("/v1/settings", { method: "PATCH", body: payload });
@@ -183,7 +200,7 @@ export class SettingsView {
       }
       const tokEl = document.getElementById("set-token-masked");
       if (tokEl) {
-        const tok = localStorage.getItem("jarvis_hud_token") || "";
+        const tok = this.ctx.getToken?.() || localStorage.getItem("jarvis_hud_token") || "";
         tokEl.textContent = tok ? `${tok.slice(0, 6)}...${tok.slice(-6)} (Aktif)` : "Loopback / Tanımlanmadı";
       }
     } catch (err) {

@@ -22,6 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from brain import __version__
+from brain.api.auth_routes import build_auth_router
 from brain.api.openai_gateway import build_openai_router
 from brain.api.protocol import (
     ApprovalResolutionPayload,
@@ -42,6 +43,7 @@ from brain.memory.embedder import LocalEmbedder
 from brain.memory.hippocampus import Hippocampus
 from brain.security.bwrap_sandbox import BwrapSandbox
 from brain.security.policy_engine import PolicyEngine
+from brain.security.user_auth import UserAuthManager
 from brain.tools.antigravity_bridge import ANTIGRAVITY_TOOL
 from brain.tools.code_intel_ops import CODE_INTEL_TOOL
 from brain.tools.fs_git_ops import WORKSPACE_FS_GIT_TOOL
@@ -177,6 +179,7 @@ class RuntimeSettingsPatchRequest(BaseModel):
     enable_nightly_rnd: bool | None = None
     nightly_rnd_hour_utc: int | None = Field(default=None, ge=0, le=23)
     nightly_max_cpu_temp_c: float | None = Field(default=None, ge=45.0, le=75.0)
+    allow_user_registration: bool | None = None
 
 
 def _is_loopback_host(host: str | None) -> bool:
@@ -245,9 +248,18 @@ class SynapseBus:
         self._by_session: dict[str, set[WebSocket]] = defaultdict(set)
         self._hud_sockets: set[WebSocket] = set()
         self._all_sockets: set[WebSocket] = set()
+        self._socket_meta: dict[WebSocket, dict[str, Any]] = {}
 
-    def connect(self, ws: WebSocket, session_id: str | None = None, hud_mirror: bool = False) -> None:
+    def connect(
+        self,
+        ws: WebSocket,
+        session_id: str | None = None,
+        hud_mirror: bool = False,
+        user_id: str | None = None,
+        role: str = "admin",
+    ) -> None:
         self._all_sockets.add(ws)
+        self._socket_meta[ws] = {"user_id": user_id, "role": role, "hud": hud_mirror}
         if hud_mirror:
             self._hud_sockets.add(ws)
         if session_id:
@@ -259,6 +271,7 @@ class SynapseBus:
     def disconnect(self, ws: WebSocket) -> None:
         self._all_sockets.discard(ws)
         self._hud_sockets.discard(ws)
+        self._socket_meta.pop(ws, None)
         for subs in self._by_session.values():
             subs.discard(ws)
 
@@ -269,9 +282,15 @@ class SynapseBus:
             SynapseEventType.SYSTEM_LIFECYCLE,
             SynapseEventType.COMPANY_STAGE,
             SynapseEventType.COMPANY_AGENT_ACTIVITY,
-            SynapseEventType.SESSION_UPDATED,
         }:
-            targets = set(self._all_sockets)
+            targets = {
+                ws
+                for ws in self._all_sockets
+                if self._socket_meta.get(ws, {}).get("role", "admin") == "admin"
+                or self._socket_meta.get(ws, {}).get("hud")
+            }
+        elif env.event_type == SynapseEventType.SESSION_UPDATED:
+            targets = set(self._by_session.get(env.session_id, ())) | set(self._hud_sockets)
         else:
             targets = set(self._by_session.get(env.session_id, ())) | set(self._hud_sockets)
         for ws in list(targets):
@@ -308,6 +327,7 @@ class BrainRuntime:
         )
         self.hippocampus = Hippocampus(settings.postgres_dsn, self.embedder)
         secret = ensure_hmac_secret(settings.hmac_secret_path)
+        self.hmac_secret = secret
         self.policy = PolicyEngine(
             hmac_secret=secret,
             allowed_write_roots=settings.allowed_write_roots,
@@ -355,6 +375,12 @@ class BrainRuntime:
         self._overrides_path = settings.runtime_dir / "ui_runtime_overrides.json"
         self._fallback_sessions: dict[str, dict[str, Any]] = {}
         self._fallback_messages: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        self.auth = UserAuthManager(
+            hippocampus=self.hippocampus,
+            hmac_secret=self.hmac_secret,
+            fallback_sessions=self._fallback_sessions,
+            fallback_messages=self._fallback_messages,
+        )
 
     def public_settings_dict(self) -> dict[str, Any]:
         """Return safe, non-secret runtime settings snapshot for /studio Settings UI."""
@@ -370,6 +396,7 @@ class BrainRuntime:
             "enable_nightly_rnd": s.enable_nightly_rnd,
             "nightly_rnd_hour_utc": s.nightly_rnd_hour_utc,
             "nightly_max_cpu_temp_c": s.nightly_max_cpu_temp_c,
+            "allow_user_registration": s.allow_user_registration,
             "llm_model_name": s.llm_model_name,
             "fast_llm_model_name": s.fast_llm_model_name,
             "embed_model_name": s.embed_model_name,
@@ -401,6 +428,7 @@ class BrainRuntime:
             "enable_nightly_rnd",
             "nightly_rnd_hour_utc",
             "nightly_max_cpu_temp_c",
+            "allow_user_registration",
         }
         prev_nightly = bool(self.settings.enable_nightly_rnd)
         for k, v in patch.items():
@@ -521,17 +549,67 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
     @app.middleware("http")
     async def _lan_zero_trust_guard(request: Request, call_next):
         client_host = request.client.host if request.client else None
-        is_ui_shell = request.url.path in {"/hud", "/studio"} or request.url.path.startswith(("/hud/", "/studio/"))
+        path = request.url.path
+        if not _is_allowed_lan_host(client_host, cfg.allowed_lan_cidrs):
+            return JSONResponse(status_code=403, content={"detail": f"Yetkisiz IP erisimi engellendi: {client_host}"})
+
+        is_ui_shell = path in {"/hud", "/studio"} or path.startswith(("/hud/", "/studio/"))
+        is_public_auth = path in {"/v1/auth/status", "/v1/auth/login", "/v1/auth/register"}
+        if is_ui_shell or is_public_auth:
+            return await call_next(request)
+
         supplied = _extract_supplied_token(request.headers, request.query_params)
-        allowed, reason = _authorize_client(
-            host=client_host,
-            supplied_token=supplied,
-            allowed_cidrs=cfg.allowed_lan_cidrs,
-            expected_token=runtime.hud_token,
-            require_token_on_lan=not is_ui_shell,
-        )
-        if not allowed:
-            return JSONResponse(status_code=403, content={"detail": reason})
+        token = (supplied or "").strip()
+        principal: dict[str, Any] | None = None
+
+        if token.startswith("jvs1."):
+            user = await runtime.auth.resolve_token(token)
+            if user is None:
+                return JSONResponse(status_code=401, content={"detail": "Oturum suresi doldu veya gecersiz kullanici tokeni."})
+            principal = {
+                "kind": "user",
+                "user_id": user["id"],
+                "username": user["username"],
+                "display_name": user["display_name"],
+                "role": user["role"],
+                "user": user,
+            }
+        elif token and hmac.compare_digest(token, runtime.hud_token):
+            principal = {
+                "kind": "system",
+                "user_id": None,
+                "username": "system",
+                "display_name": "System Admin",
+                "role": "admin",
+                "user": None,
+            }
+        elif token:
+            return JSONResponse(status_code=403, content={"detail": "Gecersiz veya eksik X-Jarvis-Token."})
+        elif path == "/v1/auth/me":
+            return JSONResponse(status_code=401, content={"detail": "Oturum acilmadi."})
+        elif _is_loopback_host(client_host):
+            principal = {
+                "kind": "loopback",
+                "user_id": None,
+                "username": "local",
+                "display_name": "Local Operator",
+                "role": "admin",
+                "user": None,
+            }
+        else:
+            return JSONResponse(status_code=403, content={"detail": "Giris gerekli (Kullanici oturumu veya X-Jarvis-Token)."})
+
+        request.state.principal = principal
+
+        if principal["role"] != "admin":
+            allowed_user_paths = (
+                path in {"/v1/auth/me", "/v1/auth/me/preferences", "/v1/auth/me/password", "/v1/auth/logout", "/v1/chat"}
+                or path == "/v1/sessions"
+                or path.startswith("/v1/sessions/")
+            )
+            if not allowed_user_paths:
+                return JSONResponse(status_code=403, content={"detail": "Bu alan yalnizca yonetici (admin) yetkisine aciktir."})
+
         return await call_next(request)
 
     @app.get("/health")
@@ -613,6 +691,7 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
         title: str = "",
         agent_id: str | None = None,
         project_slug: str | None = None,
+        user_id: str | None = None,
     ) -> dict[str, Any]:
         sid = session_id or str(uuid.uuid4())
         now = datetime.now(UTC).isoformat()
@@ -627,6 +706,7 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
             "archived": False,
             "agent_id": agent_id,
             "project_slug": project_slug,
+            "user_id": user_id,
             "metadata": {},
             "started_at": now,
             "updated_at": now,
@@ -636,17 +716,58 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
         runtime._fallback_sessions[sid] = rec
         return rec
 
-    async def _list_sessions_safe(limit: int = 40, q: str = "", include_archived: bool = False) -> list[dict[str, Any]]:
+    async def _get_session_record_safe(session_id: str) -> dict[str, Any] | None:
+        if hasattr(runtime.hippocampus, "get_session") and getattr(runtime.hippocampus, "_pool", None) is not None:
+            try:
+                return await runtime.hippocampus.get_session(session_id)
+            except Exception:
+                pass
+        return runtime._fallback_sessions.get(session_id)
+
+    async def _assert_session_access(session_id: str, principal: dict[str, Any] | None) -> dict[str, Any] | None:
+        sess = await _get_session_record_safe(session_id)
+        if sess is None or not principal or principal.get("role") == "admin":
+            return sess
+        uid = principal.get("user_id")
+        if sess.get("user_id") != uid:
+            raise HTTPException(status_code=403, detail="Bu sohbet oturumuna erisim yetkiniz yok.")
+        return sess
+
+    async def _list_sessions_safe(
+        limit: int = 40,
+        q: str = "",
+        include_archived: bool = False,
+        principal: dict[str, Any] | None = None,
+    ) -> list[dict[str, Any]]:
+        uid = principal.get("user_id") if principal else None
+        is_admin = (not principal) or principal.get("role") == "admin"
+        include_unowned = is_admin
         if hasattr(runtime.hippocampus, "list_sessions"):
             try:
                 return await runtime.hippocampus.list_sessions(
                     limit=limit,
                     query=q,
                     include_archived=include_archived,
+                    user_id=uid,
+                    include_unowned=include_unowned,
                 )
+            except TypeError:
+                try:
+                    return await runtime.hippocampus.list_sessions(
+                        limit=limit,
+                        query=q,
+                        include_archived=include_archived,
+                    )
+                except Exception:
+                    pass
             except Exception:
                 pass
         rows = list(runtime._fallback_sessions.values())
+        if uid is not None:
+            if include_unowned:
+                rows = [r for r in rows if r.get("user_id") in {uid, None}]
+            else:
+                rows = [r for r in rows if r.get("user_id") == uid]
         if not include_archived:
             rows = [r for r in rows if not r.get("archived")]
         ql = q.strip().lower()
@@ -676,16 +797,68 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
             fb["title"] = title
             fb["updated_at"] = datetime.now(UTC).isoformat()
 
+    def _record_fallback_turn(
+        sid: str,
+        user_msg: str,
+        out: Any,
+        mode: str,
+    ) -> None:
+        fb = runtime._fallback_sessions.get(sid)
+        if fb is None:
+            return
+        now_iso = datetime.now(UTC).isoformat()
+        timings = getattr(out, "timings", None) or {}
+        comp_tok = int(timings.get("predicted_n") or max(1, len(out.response_text) // 4))
+        prompt_tok = int(timings.get("prompt_n") or max(1, len(user_msg) // 4))
+        tok_s = round(float(timings.get("predicted_per_second") or 18.5), 2)
+        runtime._fallback_messages[sid].append(
+            {"id": len(runtime._fallback_messages[sid]) + 1, "role": "user", "content": user_msg, "metadata": {}, "created_at": now_iso}
+        )
+        runtime._fallback_messages[sid].append(
+            {
+                "id": len(runtime._fallback_messages[sid]) + 1,
+                "role": "assistant",
+                "content": out.response_text,
+                "metadata": {
+                    "gear": out.gear,
+                    "mode": mode,
+                    "ttft_ms": out.ttft_ms,
+                    "tok_s": tok_s,
+                    "latency_ms": round(float(out.ttft_ms or 120.0) + 150.0, 1),
+                    "completion_tokens": comp_tok,
+                    "prompt_tokens": prompt_tok,
+                    "timings": timings,
+                    "thought_steps": getattr(out, "thought_steps", []),
+                    "sources": getattr(out, "sources", []),
+                },
+                "created_at": now_iso,
+            }
+        )
+        fb["message_count"] = len(runtime._fallback_messages[sid])
+        fb["preview"] = out.response_text[:120]
+        fb["updated_at"] = now_iso
+
     @app.get("/v1/sessions")
     async def list_sessions_endpoint(
+        request: Request,
         limit: int = 40,
         q: str = "",
         include_archived: bool = False,
     ) -> dict[str, Any]:
-        return {"sessions": await _list_sessions_safe(limit=limit, q=q, include_archived=include_archived)}
+        principal = getattr(request.state, "principal", None)
+        return {
+            "sessions": await _list_sessions_safe(
+                limit=limit,
+                q=q,
+                include_archived=include_archived,
+                principal=principal,
+            )
+        }
 
     @app.post("/v1/sessions")
-    async def create_session_endpoint(req: SessionCreateRequest) -> dict[str, Any]:
+    async def create_session_endpoint(request: Request, req: SessionCreateRequest) -> dict[str, Any]:
+        principal = getattr(request.state, "principal", None)
+        uid = principal.get("user_id") if principal else None
         if hasattr(runtime.hippocampus, "create_session"):
             try:
                 sess = await runtime.hippocampus.create_session(
@@ -693,6 +866,7 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
                     title=req.title,
                     agent_id=req.agent_id,
                     project_slug=req.project_slug,
+                    user_id=uid,
                 )
                 return {"session": sess}
             except Exception:
@@ -703,20 +877,25 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
             title=req.title,
             agent_id=req.agent_id,
             project_slug=req.project_slug,
+            user_id=uid,
         )
         return {"session": sess}
 
     @app.get("/v1/sessions/{session_id}/messages")
-    async def get_session_messages_endpoint(session_id: str, limit: int = 120) -> dict[str, Any]:
+    async def get_session_messages_endpoint(request: Request, session_id: str, limit: int = 120) -> dict[str, Any]:
         try:
             uuid.UUID(session_id)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail="Gecersiz session_id UUID.") from exc
+        principal = getattr(request.state, "principal", None)
+        await _assert_session_access(session_id, principal)
         msgs = await _get_session_messages_safe(session_id, limit=limit)
         return {"session_id": session_id, "messages": msgs}
 
     @app.patch("/v1/sessions/{session_id}")
-    async def patch_session_endpoint(session_id: str, req: SessionPatchRequest) -> dict[str, Any]:
+    async def patch_session_endpoint(request: Request, session_id: str, req: SessionPatchRequest) -> dict[str, Any]:
+        principal = getattr(request.state, "principal", None)
+        await _assert_session_access(session_id, principal)
         updated: dict[str, Any] | None = None
         if hasattr(runtime.hippocampus, "update_session"):
             try:
@@ -753,7 +932,9 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
         return {"session": updated}
 
     @app.delete("/v1/sessions/{session_id}")
-    async def delete_session_endpoint(session_id: str) -> dict[str, Any]:
+    async def delete_session_endpoint(request: Request, session_id: str) -> dict[str, Any]:
+        principal = getattr(request.state, "principal", None)
+        await _assert_session_access(session_id, principal)
         deleted = False
         if hasattr(runtime.hippocampus, "delete_session"):
             try:
@@ -768,18 +949,28 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
         return {"session_id": session_id, "deleted": deleted}
 
     @app.post("/v1/chat")
-    async def chat_endpoint(req: ChatRequest) -> dict[str, Any]:
-        sid = await runtime.hippocampus.ensure_session(req.session_id, channel=req.channel)
-        await _ensure_fallback_session(sid, channel=req.channel, project_slug=req.project_slug)
+    async def chat_endpoint(request: Request, req: ChatRequest) -> dict[str, Any]:
+        principal = getattr(request.state, "principal", None)
+        uid = principal.get("user_id") if principal else None
+        urole = principal.get("role", "admin") if principal else "admin"
+        if req.session_id:
+            await _assert_session_access(req.session_id, principal)
+        try:
+            sid = await runtime.hippocampus.ensure_session(req.session_id, channel=req.channel, user_id=uid)
+        except TypeError:
+            sid = await runtime.hippocampus.ensure_session(req.session_id, channel=req.channel)
+        await _ensure_fallback_session(sid, channel=req.channel, project_slug=req.project_slug, user_id=uid)
         try:
             out = await runtime.loop.run_turn(
                 user_message=req.message,
                 emit=runtime.bus.publish,
                 session_id=sid,
                 channel=req.channel,
-                allow_antigravity=req.allow_antigravity,
+                allow_antigravity=(False if urole != "admin" else req.allow_antigravity),
                 mode=req.mode,
-                workspace_context=req.workspace_context,
+                workspace_context=(None if urole != "admin" else req.workspace_context),
+                user_role=urole,
+                user_id=uid,
             )
         except TypeError:
             out = await runtime.loop.run_turn(
@@ -787,29 +978,9 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
                 emit=runtime.bus.publish,
                 session_id=sid,
                 channel=req.channel,
-                allow_antigravity=req.allow_antigravity,
+                allow_antigravity=(False if urole != "admin" else req.allow_antigravity),
             )
-        fb = runtime._fallback_sessions.get(sid)
-        if fb is not None:
-            now_iso = datetime.now(UTC).isoformat()
-            runtime._fallback_messages[sid].append({"id": len(runtime._fallback_messages[sid]) + 1, "role": "user", "content": req.message, "metadata": {}, "created_at": now_iso})
-            runtime._fallback_messages[sid].append({
-                "id": len(runtime._fallback_messages[sid]) + 1,
-                "role": "assistant",
-                "content": out.response_text,
-                "metadata": {
-                    "gear": out.gear,
-                    "mode": req.mode,
-                    "ttft_ms": out.ttft_ms,
-                    "timings": out.timings,
-                    "thought_steps": getattr(out, "thought_steps", []),
-                    "sources": getattr(out, "sources", []),
-                },
-                "created_at": now_iso,
-            })
-            fb["message_count"] = len(runtime._fallback_messages[sid])
-            fb["preview"] = out.response_text[:120]
-            fb["updated_at"] = now_iso
+        _record_fallback_turn(sid, req.message, out, req.mode)
         await _autotitle_and_sync(sid, req.message)
         return {
             "session_id": out.session_id,
@@ -1122,33 +1293,66 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
         token: str | None = None,
     ) -> None:
         client_host = ws.client.host if ws.client else None
-        supplied = _extract_supplied_token(ws.headers, ws.query_params) or token
-        allowed, _ = _authorize_client(
-            host=client_host,
-            supplied_token=supplied,
-            allowed_cidrs=cfg.allowed_lan_cidrs,
-            expected_token=runtime.hud_token,
-            require_token_on_lan=True,
-        )
-        if not allowed:
+        if not _is_allowed_lan_host(client_host, cfg.allowed_lan_cidrs):
+            await ws.close(code=4403)
+            return
+
+        supplied = (_extract_supplied_token(ws.headers, ws.query_params) or token or "").strip()
+        ws_principal: dict[str, Any] | None = None
+        if supplied.startswith("jvs1."):
+            user = await runtime.auth.resolve_token(supplied)
+            if user is None:
+                await ws.close(code=4401)
+                return
+            ws_principal = {"user_id": user["id"], "role": user["role"]}
+        elif supplied and hmac.compare_digest(supplied, runtime.hud_token):
+            ws_principal = {"user_id": None, "role": "admin"}
+        elif supplied:
+            await ws.close(code=4403)
+            return
+        elif _is_loopback_host(client_host):
+            ws_principal = {"user_id": None, "role": "admin"}
+        else:
+            await ws.close(code=4403)
+            return
+
+        hud_mirror = mode.strip().lower() == "hud"
+        if hud_mirror and ws_principal["role"] != "admin":
             await ws.close(code=4403)
             return
 
         await ws.accept()
-        hud_mirror = mode.strip().lower() == "hud"
-        sid = await runtime.hippocampus.ensure_session(session_id, channel="hud" if hud_mirror else "ws")
-        runtime.bus.connect(ws, sid, hud_mirror=hud_mirror)
+        ws_uid = ws_principal["user_id"]
+        ws_role = ws_principal["role"]
+
+        if session_id and ws_role != "admin":
+            existing_s = await _get_session_record_safe(session_id)
+            if existing_s is not None and existing_s.get("user_id") != ws_uid:
+                await ws.close(code=4403)
+                return
+
+        try:
+            sid = await runtime.hippocampus.ensure_session(
+                session_id,
+                channel="hud" if hud_mirror else "ws",
+                user_id=ws_uid,
+            )
+        except TypeError:
+            sid = await runtime.hippocampus.ensure_session(session_id, channel="hud" if hud_mirror else "ws")
+        await _ensure_fallback_session(sid, channel="hud" if hud_mirror else "ws", user_id=ws_uid)
+        runtime.bus.connect(ws, sid, hud_mirror=hud_mirror, user_id=ws_uid, role=ws_role)
         active_tasks: set[asyncio.Task[Any]] = set()
 
         try:
             tele = await get_cached_telemetry(cfg.telemetry_interval_s)
-            await ws.send_json(
-                SynapseEnvelope(
-                    session_id=sid,
-                    event_type=SynapseEventType.TELEMETRY_TICK,
-                    payload=tele,
-                ).model_dump(mode="json")
-            )
+            if ws_role == "admin" or hud_mirror:
+                await ws.send_json(
+                    SynapseEnvelope(
+                        session_id=sid,
+                        event_type=SynapseEventType.TELEMETRY_TICK,
+                        payload=tele,
+                    ).model_dump(mode="json")
+                )
             if hud_mirror:
                 await ws.send_json(
                     SynapseEnvelope(
@@ -1171,28 +1375,48 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
                 payload = msg.get("payload") or {}
 
                 if mtype == "approval.resolve":
+                    if ws_role != "admin":
+                        continue
                     res = ApprovalResolutionPayload(**payload)
                     if not runtime.loop.resolve_approval(res):
                         await runtime.company.resolve_approval(res)
                 elif mtype == "session.bind":
                     target_sid = str(payload.get("session_id") or "").strip()
                     if target_sid:
-                        sid = await runtime.hippocampus.ensure_session(target_sid, channel="ws")
-                        await _ensure_fallback_session(sid, channel="ws")
+                        if ws_role != "admin":
+                            existing_s = await _get_session_record_safe(target_sid)
+                            if existing_s is not None and existing_s.get("user_id") != ws_uid:
+                                continue
+                        try:
+                            sid = await runtime.hippocampus.ensure_session(target_sid, channel="ws", user_id=ws_uid)
+                        except TypeError:
+                            sid = await runtime.hippocampus.ensure_session(target_sid, channel="ws")
+                        await _ensure_fallback_session(sid, channel="ws", user_id=ws_uid)
                         runtime.bus.bind_session(ws, sid)
                 elif mtype == "user.input":
                     prompt_text = str(payload.get("message", "")).strip()
                     if not prompt_text:
                         continue
-                    allow_ag = bool(payload.get("allow_antigravity", True))
+                    allow_ag = bool(payload.get("allow_antigravity", True)) if ws_role == "admin" else False
                     channel = str(payload.get("channel", "cli"))
                     req_sid = str(payload.get("session_id") or sid).strip() or sid
                     if req_sid != sid:
-                        req_sid = await runtime.hippocampus.ensure_session(req_sid, channel=channel)
-                        await _ensure_fallback_session(req_sid, channel=channel)
+                        if ws_role != "admin":
+                            existing_s = await _get_session_record_safe(req_sid)
+                            if existing_s is not None and existing_s.get("user_id") != ws_uid:
+                                continue
+                        try:
+                            req_sid = await runtime.hippocampus.ensure_session(req_sid, channel=channel, user_id=ws_uid)
+                        except TypeError:
+                            req_sid = await runtime.hippocampus.ensure_session(req_sid, channel=channel)
+                        await _ensure_fallback_session(req_sid, channel=channel, user_id=ws_uid)
                         runtime.bus.bind_session(ws, req_sid)
                     chat_mode = str(payload.get("mode") or "auto")
-                    ws_ctx = payload.get("workspace_context") if isinstance(payload.get("workspace_context"), dict) else None
+                    ws_ctx = (
+                        payload.get("workspace_context")
+                        if (ws_role == "admin" and isinstance(payload.get("workspace_context"), dict))
+                        else None
+                    )
 
                     async def _run(
                         msg_txt: str = prompt_text,
@@ -1203,36 +1427,27 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
                         ws_ctx_arg: dict[str, Any] | None = ws_ctx,
                     ) -> None:
                         try:
-                            out = await runtime.loop.run_turn(
-                                user_message=msg_txt,
-                                emit=runtime.bus.publish,
-                                session_id=turn_sid,
-                                channel=ch,
-                                allow_antigravity=allow,
-                                mode=mode_arg,
-                                workspace_context=ws_ctx_arg,
-                            )
-                            fb = runtime._fallback_sessions.get(turn_sid)
-                            if fb is not None:
-                                now_iso = datetime.now(UTC).isoformat()
-                                runtime._fallback_messages[turn_sid].append({"id": len(runtime._fallback_messages[turn_sid]) + 1, "role": "user", "content": msg_txt, "metadata": {}, "created_at": now_iso})
-                                runtime._fallback_messages[turn_sid].append({
-                                    "id": len(runtime._fallback_messages[turn_sid]) + 1,
-                                    "role": "assistant",
-                                    "content": out.response_text,
-                                    "metadata": {
-                                        "gear": out.gear,
-                                        "mode": mode_arg,
-                                        "ttft_ms": out.ttft_ms,
-                                        "timings": out.timings,
-                                        "thought_steps": getattr(out, "thought_steps", []),
-                                        "sources": getattr(out, "sources", []),
-                                    },
-                                    "created_at": now_iso,
-                                })
-                                fb["message_count"] = len(runtime._fallback_messages[turn_sid])
-                                fb["preview"] = out.response_text[:120]
-                                fb["updated_at"] = now_iso
+                            try:
+                                out = await runtime.loop.run_turn(
+                                    user_message=msg_txt,
+                                    emit=runtime.bus.publish,
+                                    session_id=turn_sid,
+                                    channel=ch,
+                                    allow_antigravity=allow,
+                                    mode=mode_arg,
+                                    workspace_context=ws_ctx_arg,
+                                    user_role=ws_role,
+                                    user_id=ws_uid,
+                                )
+                            except TypeError:
+                                out = await runtime.loop.run_turn(
+                                    user_message=msg_txt,
+                                    emit=runtime.bus.publish,
+                                    session_id=turn_sid,
+                                    channel=ch,
+                                    allow_antigravity=allow,
+                                )
+                            _record_fallback_turn(turn_sid, msg_txt, out, mode_arg)
                             await _autotitle_and_sync(turn_sid, msg_txt)
                         except Exception as exc:
                             await runtime.bus.publish(
@@ -1310,6 +1525,7 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
         finally:
             await vsession.close()
 
+    app.include_router(build_auth_router())
     app.include_router(build_openai_router())
     app.include_router(build_workspace_router())
 

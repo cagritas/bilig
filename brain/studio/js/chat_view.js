@@ -81,6 +81,7 @@ export class ChatView {
   }
 
   async init() {
+    this.activeSessionId = localStorage.getItem("jarvis_active_session") || null;
     await this.refreshSessions();
     if (this.activeSessionId && this.sessions.some((s) => s.id === this.activeSessionId)) {
       await this.selectSession(this.activeSessionId);
@@ -89,6 +90,16 @@ export class ChatView {
     } else {
       await this.createNewSession();
     }
+  }
+
+  reset() {
+    this.sessions = [];
+    this.messages = [];
+    this.activeSessionId = null;
+    this.streamingTurn = null;
+    localStorage.removeItem("jarvis_active_session");
+    this.renderSessionList();
+    if (this.elMessages) this.elMessages.innerHTML = "";
   }
 
   async refreshSessions() {

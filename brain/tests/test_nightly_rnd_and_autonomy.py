@@ -258,7 +258,7 @@ async def test_autonomy_endpoint_and_mcp_growth_tools(tmp_path: Path) -> None:
     _attach_nodb_stub(app)
     app.state.runtime.nightly._hippocampus = None
     mcp_http = httpx.AsyncClient(base_url="http://127.0.0.1:8000", transport=httpx.ASGITransport(app=app))
-    srv = JarvisMcpServer(client=mcp_http)
+    srv = JarvisMcpServer(client=mcp_http, token=app.state.runtime.hud_token)
 
     auto_call = await srv.handle_message(
         {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "company_autonomy_analytics", "arguments": {}}}

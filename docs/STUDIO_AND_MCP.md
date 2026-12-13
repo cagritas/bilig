@@ -1,8 +1,8 @@
-# JARVIS Studio Unified AI OS, IDE MCP Bridge & OpenAI Gateway (`v6.1.0`)
+# JARVIS Studio Unified AI OS, Multi-User RBAC, IDE MCP Bridge & OpenAI Gateway (`v6.2.0`)
 
-`v6.1.0` upgrades `/studio` into a 5-tab bilingual (`TR`/`EN`) Unified AI OS PWA with universal `?` contextual help tooltips and a live Settings & Control Center:
+`v6.2.0` secures `/studio` with **Multi-User Authentication & RBAC**, gives standard users a clean **Gemini-style Chat Portal**, adds an Admin **`👥 Users` Performance & Transcript Inspector**, and supports zero-config remote access over **ZeroTier** (`~/.config/jarvis/zt_host`):
 
-1. **`/studio` Unified AI OS PWA** — Full-screen 5-view browser OS (**Sohbet** multi-session Gemini-style threads + `1.7B` auto-titling, **IDE Stüdyo** file tree + tabbed code/diff + `bwrap` terminal, **Şirket HQ** 60 FPS Cyber-Tech/Pixel Virtual Office Game with 1-on-1 `Consult` / `Solo Task` / Directives drawer, **Hafıza** `pgvector` + `NOCTURNE` Nightly R&D, and **Ayarlar / Settings** with 5 visual themes, language switcher, `?` tooltips toggle, and live `GET/PATCH /v1/settings`).
+1. **`/studio` Unified AI OS PWA (Admin + Guest User Portals)** — Full 6-view browser OS (**Sohbet** multi-session Gemini-style threads + `1.7B` auto-titling, **IDE Stüdyo** file tree + tabbed code/diff + `bwrap` terminal, **Şirket HQ** 60 FPS Cyber-Tech/Pixel Virtual Office Game with 1-on-1 `Consult` / `Solo Task` / Directives drawer, **Hafıza** `pgvector` + `NOCTURNE` Nightly R&D, **Kullanıcılar** per-user `TTFT` / `tok/s` analytics & conversation audit, and **Ayarlar / Settings**). Standard `role="user"` accounts see only the Gemini-style Chat view + personal appearance/password modal.
 2. **MacBook / Workstation `stdio` MCP Server (`jarvis-mcp`)** — Exposes **16** tools & **5** resources covering Brain Q&A, multi-agent DevCompany, 7-agent roster consult/solo-task, CEO directives, RepoMaps, Memory, and Nightly R&D inside AI coding IDEs.
 3. **OpenAI-Compatible Local Gateway (`/v1/models`, `/v1/chat/completions`, `/v1/embeddings`)** — Standard REST & SSE endpoints serving local `Qwen3-Coder-30B-A3B`, `Qwen3-1.7B`, `jarvis-agent`, and `bge-m3`.
 4. **MacBook Bidirectional Project Sync (`mac_jarvis_sync.sh`)** — Pushes local Mac folders via `rsync` + SSH to `/opt/jarvis/workspaces/projects/<slug>` and registers them directly into `/studio` IDE & DevCompany.
@@ -21,9 +21,10 @@ From your MacBook or Linux workstation on the same LAN:
 
 The helper automatically reads `/opt/jarvis/.hud_token` over SSH and opens `http://<JARVIS_LAN_HOST>:8000/studio/?token=<TOKEN>` (storing the token in `localStorage` and removing it from the address bar).
 
-### Security Model
-- `/studio` HTML/CSS/JS shell loads within `allowed_lan_cidrs` (`127.0.0.0/8`, `192.168.1.0/24`, `172.27.0.0/16`) so the browser can render the auth prompt.
-- All REST calls (`/health`, `/v1/*`) and `/ws/synapse` WebSocket streams strictly enforce constant-time verification of `X-Jarvis-Token`, `Authorization: Bearer <token>`, or `?token=`. External non-LAN IPs receive `403`.
+### Security & Multi-User RBAC Model
+- `/studio` HTML/CSS/JS shell and `/v1/auth/{status,login,register}` load within `allowed_lan_cidrs` (`127.0.0.0/8`, `192.168.1.0/24`, `172.27.0.0/16` ZeroTier) so users on your LAN or ZeroTier mesh can sign in or register.
+- Signed `jvs1.` HMAC-SHA256 tokens enforce strict role separation: `role="user"` tokens can only access their own sessions (`/v1/chat`, `/v1/sessions*`, `/v1/auth/me*`), with `ExecutiveLoop` restricted to `search_web_local`. System `X-Jarvis-Token` and `role="admin"` tokens retain full operator access; external non-LAN/non-ZeroTier IPs receive `403`.
+- To point Mac helper scripts (`mac_jarvis_{studio,mcp,cli,sync}.sh`) at your ZeroTier IP everywhere, write `<JARVIS_ZEROTIER_IP>` to `~/.config/jarvis/zt_host` (`chmod 600`).
 
 ---
 

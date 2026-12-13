@@ -310,7 +310,7 @@ def test_openai_gateway_models_chat_streaming_and_embeddings(tmp_path: Path) -> 
 async def test_mcp_server_protocol_tools_resources_and_framing(tmp_path: Path) -> None:
     app, repo_dir, _ = _make_test_app(tmp_path)
     mcp_http = httpx.AsyncClient(base_url="http://127.0.0.1:8000", transport=httpx.ASGITransport(app=app))
-    srv = JarvisMcpServer(client=mcp_http)
+    srv = JarvisMcpServer(client=mcp_http, token=app.state.runtime.hud_token)
 
     # 1. initialize & notifications/initialized
     init = await srv.handle_message(

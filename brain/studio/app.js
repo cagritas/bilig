@@ -1,7 +1,8 @@
 /**
- * JARVIS Unified AI OS Shell (/studio/app.js) — v6.1.0
+ * JARVIS Unified AI OS Shell (/studio/app.js) — v6.2.0
  */
 
+import { AuthPortal, USER_TOKEN_KEY } from "./js/auth_portal.js";
 import { ChatView } from "./js/chat_view.js";
 import { CompanyHqView } from "./js/company_hq.js";
 import {
@@ -13,6 +14,7 @@ import {
 } from "./js/i18n_and_help.js";
 import { escapeHtml, renderColorizedDiff } from "./js/markdown.js";
 import { SettingsView } from "./js/settings_view.js";
+import { UsersAdminView } from "./js/users_admin_view.js";
 import { WorkspaceView } from "./js/workspace_view.js";
 
 const TOKEN_KEY = "jarvis_hud_token";
@@ -39,6 +41,7 @@ class JarvisStudioOS {
 
     this.token = localStorage.getItem(TOKEN_KEY) || "";
     this.activeTab = localStorage.getItem(ACTIVE_TAB_KEY) || "chat";
+    this.currentUser = null;
     this.ws = null;
     this.wsBoundSession = null;
     this.pendingApproval = null;
@@ -49,20 +52,87 @@ class JarvisStudioOS {
       bindWsSession: (sid) => this.bindWsSession(sid),
       toast: (msg, kind) => this.toast(msg, kind),
       switchTab: (tab) => this.switchTab(tab),
+      getToken: () => this.getToken(),
+      syncUserPreferences: (prefs) => this.syncUserPreferences(prefs),
     };
 
     this.chatView = new ChatView(ctx);
     this.workspaceView = new WorkspaceView(ctx);
     this.companyView = new CompanyHqView(ctx);
     this.settingsView = new SettingsView(ctx);
+    this.usersView = new UsersAdminView(ctx);
+    this.auth = new AuthPortal(
+      (user) => this.onAuthenticated(user),
+      () => this.onLoggedOut()
+    );
 
     this._bindGlobalControls();
+    this.auth.bootstrap();
+  }
+
+  getToken() {
+    return this.auth?.getActiveToken() || this.token || "";
+  }
+
+  _updateGreeting() {
+    const el = document.getElementById("chat-hero-greeting");
+    if (!el || !this.currentUser) return;
+    const lang = loadUiPrefs().lang || "tr";
+    const name = this.currentUser.display_name || this.currentUser.username || "Dostum";
+    el.textContent =
+      lang === "en"
+        ? `Hello ${name}, what shall we work on today?`
+        : `Merhaba ${name}, ne üzerinde çalışalım?`;
+  }
+
+  onAuthenticated(user) {
+    this.currentUser = user || { username: "admin", display_name: "Admin", role: "admin" };
+    const isAdmin = this.currentUser.role === "admin";
+    document.body.dataset.userRole = isAdmin ? "admin" : "user";
+
+    const adminChip = document.getElementById("admin-user-chip");
+    if (adminChip) adminChip.textContent = `@${this.currentUser.username} (ADMIN)`;
+    const userChip = document.getElementById("user-chip-label");
+    if (userChip) userChip.textContent = `@${this.currentUser.username}`;
+
+    this._updateGreeting();
+    this.settingsView.syncUiFromPrefs();
     this.connectWs();
-    this.switchTab(this.activeTab);
-    this.refreshHealth();
     this.chatView.init();
-    this.workspaceView.init();
-    this.refreshMemoryAndNightly();
+
+    if (isAdmin) {
+      this.switchTab(this.activeTab || "chat");
+      this.refreshHealth();
+      this.workspaceView.init();
+      this.refreshMemoryAndNightly();
+    } else {
+      this.switchTab("chat");
+    }
+  }
+
+  onLoggedOut() {
+    this.currentUser = null;
+    if (this.ws && this.ws.readyState < 2) {
+      this.ws.close();
+    }
+    this.chatView.reset();
+    document.body.dataset.userRole = "user";
+    document.getElementById("modal-user-prefs")?.classList.add("hidden");
+    document.getElementById("modal-token")?.classList.add("hidden");
+    document.getElementById("modal-cmdk")?.classList.add("hidden");
+  }
+
+  async syncUserPreferences(prefs) {
+    const tok = this.getToken();
+    if (!this.currentUser || !tok.startsWith("jvs1.")) return;
+    try {
+      await this.api("/v1/auth/me/preferences", {
+        method: "PATCH",
+        body: { lang: prefs.lang, theme: prefs.theme, scale: prefs.scale },
+      });
+    } catch {
+      // ignore offline preference sync failure
+    }
   }
 
   _bindGlobalControls() {
@@ -81,19 +151,46 @@ class JarvisStudioOS {
     document.getElementById("btn-close-token-modal")?.addEventListener("click", () => {
       document.getElementById("modal-token")?.classList.add("hidden");
     });
-    document.getElementById("form-lan-token")?.addEventListener("submit", (e) => {
+    document.getElementById("form-lan-token")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const val = document.getElementById("inp-lan-token")?.value.trim() || "";
       this.token = val;
       localStorage.setItem(TOKEN_KEY, val);
       document.getElementById("modal-token")?.classList.add("hidden");
-      this.connectWs();
-      this.refreshHealth();
-      this.chatView.init();
-      this.workspaceView.init();
-      this.companyView.refreshAll();
-      this.settingsView.onTabActivated();
+      await this.auth.bootstrap();
     });
+
+    document.getElementById("btn-admin-logout")?.addEventListener("click", () => this.auth.logout());
+    document.getElementById("btn-user-logout")?.addEventListener("click", () => this.auth.logout());
+    document.getElementById("btn-user-toggle-sidebar")?.addEventListener("click", () => {
+      document.getElementById("panel-chat-root")?.classList.toggle("sidebar-collapsed");
+    });
+    document.getElementById("btn-user-open-prefs")?.addEventListener("click", () => {
+      this.settingsView.syncUiFromPrefs();
+      document.getElementById("modal-user-prefs")?.classList.remove("hidden");
+    });
+    document.getElementById("btn-close-user-prefs")?.addEventListener("click", () => {
+      document.getElementById("modal-user-prefs")?.classList.add("hidden");
+    });
+    document.getElementById("form-user-change-pw")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const current_password = document.getElementById("inp-u-old-pw")?.value || "";
+      const new_password = document.getElementById("inp-u-new-pw")?.value || "";
+      try {
+        const res = await this.api("/v1/auth/me/password", {
+          method: "POST",
+          body: { current_password, new_password },
+        });
+        if (res.token) localStorage.setItem(USER_TOKEN_KEY, res.token);
+        document.getElementById("inp-u-old-pw").value = "";
+        document.getElementById("inp-u-new-pw").value = "";
+        playUiSfx("chime");
+        this.toast(loadUiPrefs().lang === "en" ? "Password updated!" : "Şifreniz güncellendi!", "info");
+      } catch (err) {
+        this.toast(err.message, "error");
+      }
+    });
+    window.addEventListener("jarvis:prefs-changed", () => this._updateGreeting());
 
     document.getElementById("btn-gate-approve")?.addEventListener("click", () => this.resolveGateApproval(true));
     document.getElementById("btn-gate-deny")?.addEventListener("click", () => this.resolveGateApproval(false));
@@ -117,10 +214,12 @@ class JarvisStudioOS {
     });
     document.addEventListener("keydown", (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        if (this.currentUser && this.currentUser.role !== "admin") return;
         e.preventDefault();
         elCmd?.classList.contains("hidden") ? openCmdk() : elCmd?.classList.add("hidden");
       } else if (e.key === "Escape") {
         elCmd?.classList.add("hidden");
+        document.getElementById("modal-user-prefs")?.classList.add("hidden");
       }
     });
     document.querySelectorAll("[data-cmdk-action]").forEach((btn) => {
@@ -141,8 +240,13 @@ class JarvisStudioOS {
   }
 
   switchTab(tab) {
+    if (this.currentUser && this.currentUser.role !== "admin") {
+      tab = "chat";
+    }
     this.activeTab = tab || "chat";
-    localStorage.setItem(ACTIVE_TAB_KEY, this.activeTab);
+    if (!this.currentUser || this.currentUser.role === "admin") {
+      localStorage.setItem(ACTIVE_TAB_KEY, this.activeTab);
+    }
     document.querySelectorAll("[data-nav-tab]").forEach((b) => {
       b.classList.toggle("active", b.dataset.navTab === this.activeTab);
     });
@@ -160,6 +264,9 @@ class JarvisStudioOS {
     if (this.activeTab === "memory") {
       this.refreshMemoryAndNightly();
     }
+    if (this.activeTab === "users") {
+      this.usersView.onTabActivated();
+    }
     if (this.activeTab === "settings") {
       this.settingsView.onTabActivated();
     }
@@ -167,7 +274,8 @@ class JarvisStudioOS {
 
   async api(path, opts = {}) {
     const headers = { ...(opts.headers || {}) };
-    if (this.token) headers["X-Jarvis-Token"] = this.token;
+    const tok = this.getToken();
+    if (tok) headers["X-Jarvis-Token"] = tok;
     let body = opts.body;
     if (body && typeof body === "object" && !(body instanceof FormData)) {
       headers["Content-Type"] = "application/json";
@@ -192,12 +300,14 @@ class JarvisStudioOS {
   }
 
   connectWs() {
+    if (!this.currentUser) return;
     if (this.ws && this.ws.readyState < 2) {
       this.ws.close();
     }
     const proto = window.location.protocol === "https:" ? "wss" : "ws";
     const qs = new URLSearchParams({ mode: "session" });
-    if (this.token) qs.set("token", this.token);
+    const tok = this.getToken();
+    if (tok) qs.set("token", tok);
     if (this.wsBoundSession) qs.set("session_id", this.wsBoundSession);
     const ws = new WebSocket(`${proto}://${window.location.host}/ws/synapse?${qs.toString()}`);
 
@@ -209,7 +319,9 @@ class JarvisStudioOS {
     };
     ws.onclose = () => {
       this._setWsBadge(false);
-      setTimeout(() => this.connectWs(), 3500);
+      if (this.currentUser) {
+        setTimeout(() => this.connectWs(), 3500);
+      }
     };
     ws.onmessage = (evt) => {
       try {

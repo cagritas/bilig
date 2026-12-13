@@ -9,9 +9,29 @@
   <link rel="icon" type="image/svg+xml" href="/studio/icon.svg" />
   <link rel="stylesheet" href="/studio/style.css" />
 </head>
-<body>
+<body data-auth-state="guest" data-user-role="admin">
   <div class="os-shell">
-    <!-- Futuristic Command Center Top Bar -->
+    <!-- Standard User Gemini-Style Minimal Top Header (visible only when data-user-role="user") -->
+    <header class="user-gemini-topbar" id="user-gemini-topbar">
+      <div class="user-top-left">
+        <button type="button" class="btn-ghost btn-sm" id="btn-user-toggle-sidebar" title="Sohbet Geçmişi">☰</button>
+        <div class="gemini-brand">
+          <span class="reactor-ring"><span class="reactor-dot"></span></span>
+          <span class="gemini-title">J.A.R.V.I.S.</span>
+          <span class="gemini-pill">Local AI</span>
+        </div>
+      </div>
+      <div class="user-top-right">
+        <span class="pill user-pill" id="user-chip-label">@user</span>
+        <button type="button" class="btn-ghost btn-sm with-q" id="btn-user-open-prefs" title="Dil, Tema & Şifre">
+          <span data-i18n="nav_settings">Ayarlar</span>
+          <span class="help-q" tabindex="0" data-help="user_prefs_btn">?</span>
+        </button>
+        <button type="button" class="btn-ghost btn-sm" id="btn-user-logout" data-i18n="btn_logout">Çıkış</button>
+      </div>
+    </header>
+
+    <!-- Futuristic Command Center Top Bar (Admin Only) -->
     <header class="top-bar">
       <div class="brand-cluster">
         <span class="reactor-ring"><span class="reactor-dot"></span></span>
@@ -31,6 +51,8 @@
           <span data-i18n="btn_token">Token</span>
           <span class="help-q" tabindex="0" data-help="lan_token">?</span>
         </button>
+        <span class="pill user-pill" id="admin-user-chip">@admin</span>
+        <button type="button" class="btn-ghost btn-sm" id="btn-admin-logout" data-i18n="btn_logout">Çıkış</button>
       </div>
     </header>
 
@@ -52,6 +74,10 @@
         <button type="button" class="rail-btn" data-nav-tab="memory" title="Hafıza Grafiği & Otonom Ar-Ge">
           <span class="rail-ico">🧠</span>
           <span class="rail-lbl" data-i18n="nav_memory">Hafıza</span>
+        </button>
+        <button type="button" class="rail-btn admin-only-nav" data-nav-tab="users" title="Kullanıcı Yönetimi & Analitik">
+          <span class="rail-ico">👥</span>
+          <span class="rail-lbl" data-i18n="nav_users">Kullanıcılar</span>
         </button>
         <div class="rail-spacer"></div>
         <button type="button" class="rail-btn" data-nav-tab="settings" title="Ayarlar & Sistem Kontrolü">
@@ -102,12 +128,15 @@
 
             <div class="chat-empty-hero" id="chat-empty-hero">
               <div class="hero-orb"></div>
-              <h2 data-i18n="hero_title">Merhaba Çağrı, ne üzerinde çalışalım?</h2>
-              <p data-i18n="hero_sub">Tüm sohbetlerin PostgreSQL + pgvector hafızasında saklanır ve 1.7B tarafından otomatik başlıklandırılır.</p>
+              <h2 id="chat-hero-greeting" data-i18n="hero_title">Merhaba Çağrı, ne üzerinde çalışalım?</h2>
+              <p id="chat-hero-sub" data-i18n="hero_sub">Tüm sohbetlerin PostgreSQL + pgvector hafızasında saklanır ve 1.7B tarafından otomatik başlıklandırılır.</p>
               <div class="starter-grid">
-                <button type="button" class="starter-card" data-i18n="starter_hw" data-starter-prompt="Donanım sıcaklıklarımı ve aktif model durumunu kontrol et.">Donanım & Model Durumu</button>
-                <button type="button" class="starter-card" data-i18n="starter_arch" data-starter-prompt="Yerel depoda mimari açıdan en kritik Python dosyalarını özetle.">Kod Mimarisi Özeti</button>
-                <button type="button" class="starter-card" data-i18n="starter_deep" data-starter-prompt="Linux bwrap ve git worktree izolasyonu hakkında en iyi pratikleri araştır.">Derin Araştırma Başlat</button>
+                <button type="button" class="starter-card admin-only-starter" data-i18n="starter_hw" data-starter-prompt="Donanım sıcaklıklarımı ve aktif model durumunu kontrol et.">Donanım & Model Durumu</button>
+                <button type="button" class="starter-card admin-only-starter" data-i18n="starter_arch" data-starter-prompt="Yerel depoda mimari açıdan en kritik Python dosyalarını özetle.">Kod Mimarisi Özeti</button>
+                <button type="button" class="starter-card admin-only-starter" data-i18n="starter_deep" data-starter-prompt="Linux bwrap ve git worktree izolasyonu hakkında en iyi pratikleri araştır.">Derin Araştırma Başlat</button>
+                <button type="button" class="starter-card user-only-starter" data-starter-prompt="Python FastAPI için temiz, ölçeklenebilir bir API tasarım şablonu ve hata yönetimi örneği yaz.">API & Kod Tasarımı</button>
+                <button type="button" class="starter-card user-only-starter" data-starter-prompt="Günümüz açık ağırlıklı LLM modellerinin güçlü ve zayıf yönlerini karşılaştırmalı olarak araştır.">Araştırma & Karşılaştırma</button>
+                <button type="button" class="starter-card user-only-starter" data-starter-prompt="Karmaşık bir teknik fikri 5 maddede anlaşılır, ikna edici bir sunum özetine dönüştür.">Metin & Özetleme</button>
               </div>
             </div>
 
@@ -312,7 +341,51 @@
           </div>
         </section>
 
-        <!-- VIEW 5: Dedicated Settings & Control Center -->
+        <!-- VIEW 5B: Admin Users Management & Analytics -->
+        <section class="view-panel users-layout hidden" data-view-panel="users">
+          <div class="settings-hdr users-hdr">
+            <div>
+              <h2 data-i18n="users_title">KULLANICI YÖNETİMİ & PERFORMANS ANALİTİĞİ <span class="help-q" tabindex="0" data-help="users_overview">?</span></h2>
+              <span class="muted-sub" data-i18n="users_sub">Ağındaki kullanıcıları yönet, token/TTFT/hız metriklerini ve sohbet kayıtlarını incele.</span>
+            </div>
+            <div class="users-actions-bar">
+              <label class="toggle-inline">
+                <input type="checkbox" id="chk-allow-registration" checked />
+                <span>Self-Kayıt Açık</span>
+                <span class="help-q" tabindex="0" data-help="set_registration">?</span>
+              </label>
+              <button type="button" class="btn-ghost btn-sm" id="btn-users-refresh">↻ Yenile</button>
+              <button type="button" class="btn-primary btn-sm" id="btn-open-create-user">+ Yeni Kullanıcı</button>
+            </div>
+          </div>
+
+          <div class="kpi-grid users-kpi-grid" id="admin-users-kpis"></div>
+
+          <div class="users-split">
+            <div class="card-panel users-list-panel">
+              <div class="card-hdr-row">
+                <h3>Kayıtlı Kullanıcılar</h3>
+              </div>
+              <div class="users-table-wrap" id="admin-users-table"></div>
+            </div>
+
+            <div class="card-panel users-inspector-panel">
+              <div class="card-hdr-row">
+                <h3 id="admin-inspector-hdr">Kullanıcı Denetçisi</h3>
+                <span class="help-q" tabindex="0" data-help="users_inspector">?</span>
+              </div>
+              <div class="kpi-grid" id="admin-inspector-stats"></div>
+              <div class="inspector-split">
+                <div class="inspector-sessions" id="admin-user-sessions"></div>
+                <div class="inspector-transcript" id="admin-user-transcript">
+                  <div class="muted-empty">Soldan bir kullanıcı ve sohbet seçerek tüm mesajları ve performans metriklerini inceleyin.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 6: Dedicated Settings & Control Center -->
         <section class="view-panel settings-layout hidden" data-view-panel="settings">
           <div class="settings-hdr">
             <h2 data-i18n="set_title">SİSTEM & ARAYÜZ AYARLARI</h2>
@@ -455,6 +528,10 @@
                   <span><strong>NOCTURNE Gece Otonom Ar-Ge Aktif</strong></span>
                   <input type="checkbox" id="be-enable-nightly" checked />
                 </label>
+                <label class="toggle-row">
+                  <span><strong>Yeni Kullanıcı Kaydına İzin Ver (Self-Register)</strong> <span class="help-q" tabindex="0" data-help="set_registration">?</span></span>
+                  <input type="checkbox" id="be-allow-registration" checked />
+                </label>
                 <button type="submit" class="btn-primary">Sunucu Ayarlarını Canlı Uygula</button>
               </form>
             </div>
@@ -596,8 +673,125 @@
         <button type="button" class="cmdk-item" data-cmdk-action="tab:company">🏢 Şirket HQ & Ofis Oyununa Geç</button>
         <button type="button" class="cmdk-item" data-cmdk-action="office-demo">🎮 Ofis Oyunu Canlı Akış Simülasyonu</button>
         <button type="button" class="cmdk-item" data-cmdk-action="tab:memory">🧠 Hafıza & Gece Ar-Ge</button>
+        <button type="button" class="cmdk-item" data-cmdk-action="tab:users">👥 Kullanıcı Yönetimi & Analitik</button>
         <button type="button" class="cmdk-item" data-cmdk-action="tab:settings">⚙ Ayarlar & Sistem Kontrolü</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Admin Create User Modal -->
+  <div class="modal-backdrop hidden" id="modal-create-user">
+    <div class="modal-card">
+      <div class="card-hdr-row">
+        <h3>Yeni Kullanıcı Oluştur</h3>
+        <button type="button" class="icon-btn" id="btn-close-create-user">×</button>
+      </div>
+      <form id="form-admin-create-user" class="stack-form">
+        <input type="text" id="inp-new-u-username" class="inp" placeholder="Kullanıcı adı (örn: ahmet)" required minlength="3" maxlength="32" />
+        <input type="text" id="inp-new-u-display" class="inp" placeholder="Görünen Ad (opsiyonel)" />
+        <input type="password" id="inp-new-u-password" class="inp" placeholder="Şifre (min. 6 karakter)" required minlength="6" />
+        <div class="setting-row">
+          <label for="inp-new-u-role">Yetki Rolü</label>
+          <select id="inp-new-u-role" class="inp compact-sel">
+            <option value="user" selected>user (Sadece Sohbet & Kişisel Ayar)</option>
+            <option value="admin">admin (Tam OS Yönetici)</option>
+          </select>
+        </div>
+        <button type="submit" class="btn-primary">Hesabı Oluştur</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Standard User Preferences & Password Modal (Gemini Portal) -->
+  <div class="modal-backdrop hidden" id="modal-user-prefs">
+    <div class="modal-card wide">
+      <div class="card-hdr-row">
+        <h3 data-i18n="nav_settings">Kişisel Ayarlar & Görünüm</h3>
+        <button type="button" class="icon-btn" id="btn-close-user-prefs">×</button>
+      </div>
+      <div class="settings-grid user-prefs-grid">
+        <div class="card-panel">
+          <h4 data-i18n="set_card_ui">Görünüm & Dil</h4>
+          <div class="setting-row">
+            <label>Dil / Language <span class="help-q" tabindex="0" data-help="set_lang">?</span></label>
+            <div class="mode-pills">
+              <button type="button" class="mode-pill active" data-set-lang="tr">Türkçe</button>
+              <button type="button" class="mode-pill" data-set-lang="en">English</button>
+            </div>
+          </div>
+          <div class="setting-row col">
+            <label>Tema / Theme <span class="help-q" tabindex="0" data-help="set_theme">?</span></label>
+            <div class="theme-swatch-grid">
+              <button type="button" class="theme-swatch active" data-set-theme="stark-crimson"><span class="swatch-dot" style="background:#ff1f3d"></span><span>Crimson</span></button>
+              <button type="button" class="theme-swatch" data-set-theme="arc-cyan"><span class="swatch-dot" style="background:#00e5ff"></span><span>Cyan</span></button>
+              <button type="button" class="theme-swatch" data-set-theme="matrix-emerald"><span class="swatch-dot" style="background:#00e676"></span><span>Emerald</span></button>
+              <button type="button" class="theme-swatch" data-set-theme="solaris-amber"><span class="swatch-dot" style="background:#ffb300"></span><span>Amber</span></button>
+              <button type="button" class="theme-swatch" data-set-theme="polar-light"><span class="swatch-dot" style="background:#f8fafc; border:1px solid #94a3b8"></span><span>Light</span></button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <label>Yoğunluk / Density <span class="help-q" tabindex="0" data-help="set_scale">?</span></label>
+            <div class="mode-pills">
+              <button type="button" class="mode-pill" data-set-scale="compact">Kompakt</button>
+              <button type="button" class="mode-pill active" data-set-scale="normal">Standart</button>
+              <button type="button" class="mode-pill" data-set-scale="large">Geniş</button>
+            </div>
+          </div>
+          <label class="toggle-row">
+            <span><strong>? Yardım İpuçları</strong> <span class="help-q" tabindex="0" data-help="set_help">?</span></span>
+            <input type="checkbox" id="user-pref-show-help" checked />
+          </label>
+          <label class="toggle-row">
+            <span><strong>Ses Efektleri</strong></span>
+            <input type="checkbox" id="user-pref-sfx" />
+          </label>
+        </div>
+
+        <div class="card-panel">
+          <h4>Şifre Değiştir</h4>
+          <form id="form-user-change-pw" class="stack-form">
+            <input type="password" id="inp-u-old-pw" class="inp" placeholder="Mevcut Şifre" required />
+            <input type="password" id="inp-u-new-pw" class="inp" placeholder="Yeni Şifre (min. 6 karakter)" required minlength="6" />
+            <button type="submit" class="btn-primary">Şifreyi Güncelle</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Auth Gate Overlay (Login & Register Portal) -->
+  <div class="auth-overlay hidden" id="auth-gate-overlay">
+    <div class="auth-card">
+      <div class="auth-hdr">
+        <div class="brand-cluster">
+          <span class="reactor-ring"><span class="reactor-dot"></span></span>
+          <div>
+            <h2 data-i18n="auth_title">JARVIS OS // KİMLİK DOĞRULAMA</h2>
+            <p class="muted-sub" data-i18n="auth_sub">Yerel ağ veya ZeroTier üzerinden güvenli erişim.</p>
+          </div>
+        </div>
+        <div class="mode-pills">
+          <button type="button" class="mode-pill active" data-auth-lang="tr">TR</button>
+          <button type="button" class="mode-pill" data-auth-lang="en">EN</button>
+        </div>
+      </div>
+
+      <div class="auth-tabs">
+        <button type="button" class="mode-pill active" id="btn-auth-tab-login" data-i18n="auth_login_tab">Giriş Yap</button>
+        <button type="button" class="mode-pill" id="btn-auth-tab-register" data-i18n="auth_register_tab">Kayıt Ol</button>
+      </div>
+
+      <div class="auth-boot-hint hidden" id="auth-boot-hint"></div>
+
+      <form id="form-auth-portal" class="stack-form">
+        <div class="hidden" id="auth-displayname-row">
+          <input type="text" id="inp-auth-displayname" class="inp" placeholder="Görünen Ad (opsiyonel)" maxlength="64" />
+        </div>
+        <input type="text" id="inp-auth-username" class="inp" placeholder="Kullanıcı adı (a-z, 0-9, _)" autocomplete="username" required minlength="3" maxlength="32" />
+        <input type="password" id="inp-auth-password" class="inp" placeholder="Şifre (min. 6 karakter)" autocomplete="current-password" required minlength="6" />
+        <div class="auth-error hidden" id="auth-error-msg"></div>
+        <button type="submit" class="btn-primary full-w" id="btn-auth-submit" data-i18n="auth_login_tab">Giriş Yap</button>
+      </form>
     </div>
   </div>
 

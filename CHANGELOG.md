@@ -13,6 +13,24 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ---
 
+## [6.2.0] - 2026-12-14
+
+Multi-User Auth & RBAC Isolation, Gemini-Style User Chat Portal, Admin Performance Analytics & ZeroTier Anywhere Access
+
+### Added
+- **Multi-User Authentication & RBAC Engine** ([`brain/security/user_auth.py`](brain/security/user_auth.py), [`brain/api/auth_routes.py`](brain/api/auth_routes.py), [`brain/memory/schema.sql`](brain/memory/schema.sql)):
+  - Added `app_users` PostgreSQL table + JSON fallback store (`PBKDF2-SHA256` `310k` iterations, `HMAC-SHA256` `jvs1` bearer tokens with `token_version` revocation), `sessions.user_id` foreign-key ownership, and `/v1/auth/{status,register,login,me,me/preferences,me/password,logout}` routes.
+  - First registered account automatically receives `role="admin"`; subsequent signups create isolated `role="user"` accounts (toggled live via `allow_user_registration` in `GET/PATCH /v1/settings`).
+- **Gemini-Style Standard User Portal vs. Full Admin AI OS** ([`brain/studio/`](brain/studio/), [`brain/core/executive_loop.py`](brain/core/executive_loop.py)):
+  - Standard `role="user"` logins enter a focused Gemini-style Chat UI with private persistent multi-session history, language/theme/density/password preferences, and stripped host/repo/hardware tools inside `ExecutiveLoop` (`search_web_local` only).
+  - Strictly enforces HTTP `403` isolation across `/health`, `/v1/settings`, `/v1/company/*`, `/v1/workspace/*`, `/v1/memory/*`, and `/v1/admin/*` for non-admin tokens, plus cross-user session isolation (`403`) on `/v1/sessions/*`.
+- **Admin User Management, Performance Telemetry & Transcript Inspector** ([`brain/studio/js/users_admin_view.js`](brain/studio/js/users_admin_view.js), [`brain/memory/hippocampus.py`](brain/memory/hippocampus.py)):
+  - Added the **`👥 Users`** Admin OS tab and `/v1/admin/users*` endpoints with per-user metrics (`session_count`, `user_messages`, `avg_ttft_ms`, `avg_tok_s`, `avg_latency_ms`, `total_tokens`, `fast_turns`/`deep_turns`), role/suspend/password/delete actions with last-admin protection, and full conversation transcript auditing.
+- **ZeroTier Anywhere Access** ([`infra/brain_stack/mac_jarvis_studio.sh`](infra/brain_stack/mac_jarvis_studio.sh), [`mac_jarvis_mcp.sh`](infra/brain_stack/mac_jarvis_mcp.sh), [`mac_jarvis_cli.sh`](infra/brain_stack/mac_jarvis_cli.sh), [`mac_jarvis_sync.sh`](infra/brain_stack/mac_jarvis_sync.sh)):
+  - Updated all client scripts to resolve ZeroTier host overrides from `${XDG_CONFIG_HOME:-$HOME/.config}/jarvis/zt_host` or `JARVIS_HOST`, allowing seamless browser, SSH, CLI, MCP, and project sync connections from outside the local LAN.
+
+---
+
 ## [6.1.0] - 2026-12-13
 
 Command Center Visual Overhaul, Universal `?` Contextual Tooltips & Bilingual Settings OS

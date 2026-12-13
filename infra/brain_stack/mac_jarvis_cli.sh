@@ -4,7 +4,8 @@ set -euo pipefail
 JARVIS_USER="${JARVIS_USER:-cagri}"
 LAN_HOST="${JARVIS_LAN_HOST:-192.168.1.12}"
 MDNS_HOST="${JARVIS_MDNS_HOST:-jarvis.local}"
-ZT_HOST="${JARVIS_ZT_HOST:-}"
+ZT_CONF="${XDG_CONFIG_HOME:-$HOME/.config}/jarvis/zt_host"
+ZT_HOST="${JARVIS_ZT_HOST:-$(cat "$ZT_CONF" 2>/dev/null | tr -d '[:space:]' || true)}"
 
 if ssh -o ConnectTimeout=2 -o BatchMode=yes "${JARVIS_USER}@${LAN_HOST}" true 2>/dev/null; then
   TARGET="$LAN_HOST"

@@ -1,6 +1,6 @@
 # J.A.R.V.I.S. — User & Daily Operations Guide
 
-Welcome to the day-to-day operator's manual for **J.A.R.V.I.S.** (`v6.1.0`). Once your server stack is installed (see [`DIY_BUILD_GUIDE.md`](DIY_BUILD_GUIDE.md)), this guide shows how to use the Unified AI OS `/studio` (Chat, IDE Workspace, 60 FPS Virtual Company HQ, Memory, and Settings), sync MacBook projects via `mac_jarvis_sync.sh`, run 5-agent or solo missions, connect your IDE over MCP (`16` tools), use JARVIS as a drop-in OpenAI API, and monitor the 61 FPS OpenGL HUD. Every panel inside `/studio` also includes interactive `?` help icons explaining what each control does in Turkish or English.
+Welcome to the day-to-day operator's manual for **J.A.R.V.I.S.** (`v6.2.0`). Once your server stack is installed (see [`DIY_BUILD_GUIDE.md`](DIY_BUILD_GUIDE.md)), this guide shows how to sign in or register on `/studio`, use the full Admin AI OS (Chat, IDE Workspace, 60 FPS Virtual Company HQ, Memory, `👥 Users` Analytics, and Settings) vs the clean Gemini-style Chat Portal for `user` accounts, reach JARVIS from anywhere over **ZeroTier**, sync MacBook projects via `mac_jarvis_sync.sh`, run 5-agent or solo missions, connect your IDE over MCP (`16` tools), use JARVIS as a drop-in OpenAI API, and monitor the 61 FPS OpenGL HUD. Every panel inside `/studio` also includes interactive `?` help icons explaining what each control does in Turkish or English.
 
 ---
 
@@ -8,7 +8,7 @@ Welcome to the day-to-day operator's manual for **J.A.R.V.I.S.** (`v6.1.0`). Onc
 
 | Channel | Best For | Entrypoint / URL | Auth Required on LAN |
 |---|---|---|---|
-| **1. `/studio` Web Mission Control** | Visual multi-agent coding, diff review, 1-click CEO merge, Nightly R&D, Temporal Memory | `http://<JARVIS_HOST>:8000/studio/` or `./infra/brain_stack/mac_jarvis_studio.sh` | Token in URL / modal (`X-Jarvis-Token`) |
+| **1. `/studio` Web Mission Control** | Visual multi-agent coding, diff review, 1-click CEO merge, User Analytics, Gemini-style guest chat | `http://<JARVIS_HOST>:8000/studio/` (LAN or ZeroTier) | Username/Password login (`jvs1.` token) or `X-Jarvis-Token` |
 | **2. Interactive CLI (`jarvis-cli`)** | Fast terminal Q&A, local research, file/git edits, live thought streaming | `jarvis-cli` or `./infra/brain_stack/mac_jarvis_cli.sh` | Loopback / SSH |
 | **3. IDE MCP Bridge (`jarvis-mcp`)** | Delegating coding missions & RepoMaps straight from Antigravity, Cursor, Claude Code, VS Code | `./infra/brain_stack/mac_jarvis_mcp.sh` (or `jarvis-mcp`) | SSH / `JARVIS_TOKEN` |
 | **4. OpenAI-Compatible API (`/v1`)** | Python `openai` SDK, editor extensions, local scripts (`30B`, `1.7B`, `jarvis-agent`, `bge-m3`) | `http://<JARVIS_HOST>:8000/v1` | `Authorization: Bearer <token>` |
@@ -19,18 +19,26 @@ Welcome to the day-to-day operator's manual for **J.A.R.V.I.S.** (`v6.1.0`). Onc
 
 ## 2. Channel 1: `/studio` Web Mission Control
 
-### Launching `/studio`
-From a workstation on the same LAN with SSH access:
+### Launching `/studio` & ZeroTier Anywhere Access
+From the local LAN **or anywhere remotely over ZeroTier**:
 
 ```bash
+# Option A: Open directly in any browser (LAN or ZeroTier IP)
+# http://<JARVIS_ZEROTIER_IP>:8000/studio/
+
+# Option B: Save ZeroTier IP once for all Mac helper scripts (mac_jarvis_studio/mcp/cli/sync)
+mkdir -p ~/.config/jarvis
+echo "<JARVIS_ZEROTIER_IP>" > ~/.config/jarvis/zt_host
+chmod 600 ~/.config/jarvis/zt_host
 ./infra/brain_stack/mac_jarvis_studio.sh
-# Or via Makefile:
-make studio
 ```
 
-`mac_jarvis_studio.sh` fetches `/opt/jarvis/.hud_token` securely over SSH, opens `http://<JARVIS_HOST>:8000/studio/?token=<TOKEN>`, persists the token in `localStorage`, and strips it from your browser address bar. If you open `/studio` directly and see a **403 / LAN Zero-Trust Auth** prompt, paste the 64-character hex string from `/opt/jarvis/.hud_token` on the host.
-
-### Walkthrough of the 4 Unified OS Views in `/studio` (PWA — "Add to Dock" supported)
+### Multi-User Login, Registration & Roles (`admin` vs `user`)
+1. **Sign In / Self-Register:** Opening `/studio` displays the bilingual **Login / Register** portal (`TR` / `EN`). The first registered account is promoted to **`admin`**; anyone else registering on your LAN or ZeroTier network receives **`role="user"`** (unless an admin turns off `Self-Kayıt Açık` / `allow_user_registration`).
+2. **Standard `user` Experience (Gemini-Style Chat Portal):**
+   - `user` accounts see **only** a minimal Gemini-app Chat interface with their own isolated PostgreSQL sessions and a **Settings (`Ayarlar`)** modal for personal Language, Theme, Density, `?` tooltips toggle, and Password change.
+   - Standard users have zero access to host files, IDE Workspace, DevCompany, Memory Graph, telemetry, or admin controls (`HTTP 403`), and `ExecutiveLoop` strips privileged tools for non-admin turns.
+3. **Admin (`role="admin"`) Walkthrough — 6 Unified OS Views in `/studio` (PWA — "Add to Dock" supported)**
 
 1. **Sohbet (Gemini-Style Multi-Session Chat & Deep Research)**
    - Click **+ Yeni Sohbet**, switch modes (`Auto Router`, `Hızlı 1.7B`, `Derin Araştırma`), search/pin/rename threads, and inspect collapsible reasoning steps & web source citations persisted in PostgreSQL (`Qwen3-1.7B` auto-titles new threads asynchronously).
@@ -43,6 +51,9 @@ make studio
 
 4. **Hafıza (Temporal Memory, Autonomy KPIs & `NOCTURNE` Nightly R&D)**
    - Monitor **Local Autonomy %**, `engineering_lessons`, query/add facts in the `pgvector` Temporal Knowledge Graph, and trigger or review `NOCTURNE` `jarvis/nightly-*` candidates.
+
+5. **Kullanıcılar (`👥 Users` Admin Performance & Transcript Inspector)**
+   - Inspect per-user KPIs (`session_count`, `user_messages`, `avg_ttft_ms`, `avg_tok_s`, `total_tokens`, `fast_turns` vs `deep_turns`), audit full per-session transcripts, create/suspend/reset/promote accounts, and toggle public self-registration.
 
 ---
 
