@@ -234,7 +234,7 @@ export class UsersAdminView {
               : "";
           return `
             <div class="audit-msg ${isUser ? "user" : "assistant"}">
-              <div class="audit-msg-hdr"><strong>${isUser ? "USER" : "JARVIS"}</strong><span>${escapeHtml(
+              <div class="audit-msg-hdr"><strong>${isUser ? "USER" : "BILIG"}</strong><span>${escapeHtml(
                 (m.created_at || "").slice(0, 19).replace("T", " ")
               )}</span></div>
               <div class="md-body">${isUser ? escapeHtml(m.content) : renderMarkdown(m.content)}</div>

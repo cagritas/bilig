@@ -512,7 +512,7 @@ class JarvisStudioOS {
             `
               )
               .join("")
-          : `<div class="muted-empty">Henüz Gece Ar-Ge (NOCTURNE) taraması çalıştırılmadı.</div>`;
+          : `<div class="muted-empty">Henüz Gece Ar-Ge (ALTAN) taraması çalıştırılmadı.</div>`;
       }
     } catch {
       // ignore offline
@@ -569,7 +569,7 @@ class JarvisStudioOS {
         method: "POST",
         body: { force: true },
       });
-      this.toast("NOCTURNE taraması tamamlandı.", "info");
+      this.toast("ALTAN taraması tamamlandı.", "info");
       this.refreshMemoryAndNightly();
     } catch (err) {
       this.toast(err.message, "error");

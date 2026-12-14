@@ -217,7 +217,7 @@ async def cmd_talk(ws_url: str, ptt_mode: bool = False) -> None:
                     color = "green" if ev.get("verified") else "red"
                     console.print(f"[{color}][Biyometri] {ev.get('reason')}[/{color}]")
                 elif et == "voice.tts_chunk":
-                    console.print(f"[bold green]JARVIS:[/bold green] {ev.get('text')} [dim]({ev.get('engine')}, {ev.get('latency_ms')} ms)[/dim]")
+                    console.print(f"[bold green]BILIG:[/bold green] {ev.get('text')} [dim]({ev.get('engine')}, {ev.get('latency_ms')} ms)[/dim]")
                     await play_queue.put(base64.b64decode(ev["audio_b64"]))
                 elif et == "voice.barge_in":
                     console.print("[yellow]✋ Araya girildi (Barge-In) — Yanit kesildi.[/yellow]")
@@ -247,8 +247,8 @@ async def cmd_talk(ws_url: str, ptt_mode: bool = False) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="JARVIS Faz 2 Ses ve Biyometri CLI")
-    parser.add_argument("--http-url", default="http://127.0.0.1:8000", help="Jarvis HTTP URL")
+    parser = argparse.ArgumentParser(description="BILIG Faz 2 Ses ve Biyometri CLI")
+    parser.add_argument("--http-url", default="http://127.0.0.1:8000", help="BILIG HTTP URL")
     parser.add_argument("action", nargs="?", default="talk", choices=["talk", "ptt", "enroll", "status", "say"])
     parser.add_argument("text", nargs="*", help="'say' komutu icin metin")
     parser.add_argument("--speaker", default="cagri", help="Kayit edilecek konusmaci kimligi")
@@ -263,7 +263,7 @@ def main() -> None:
     elif args.action == "enroll":
         asyncio.run(cmd_enroll(http_base, speaker_id=args.speaker))
     elif args.action == "say":
-        msg = " ".join(args.text).strip() or "Merhaba Çağrı, Jarvis ses sistemi aktif."
+        msg = " ".join(args.text).strip() or "Merhaba, Bilig ses sistemi aktif."
         asyncio.run(cmd_say(http_base, msg, mode=args.mode))
     elif args.action == "ptt":
         asyncio.run(cmd_talk(f"{ws_base}/ws/voice", ptt_mode=True))

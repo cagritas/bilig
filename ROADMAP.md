@@ -1,4 +1,4 @@
-# J.A.R.V.I.S. — Project Roadmap
+# BILIG — Project Roadmap
 
 This roadmap tracks every phase from raw laptop teardown and 3D CAD fabrication through local MoE model benchmarking, zero-trust runtime engineering, and autonomous multi-agent software orchestration.
 
@@ -24,7 +24,7 @@ This roadmap tracks every phase from raw laptop teardown and 3D CAD fabrication 
   - Working memory + live hardware proprioception
   - Episodic & semantic vector search (`PostgreSQL 16 + pgvector` HNSW + local `bge-m3` `1024-dim`)
   - Temporal Knowledge Graph (`valid_from` / `superseded_by` fact evolution)
-- [x] FastAPI + bidirectional `SynapseBus` WebSocket server & interactive CLI (`jarvis-cli`)
+- [x] FastAPI + bidirectional `SynapseBus` WebSocket server & interactive CLI (`bilig-cli`)
 
 ---
 
@@ -56,8 +56,8 @@ This roadmap tracks every phase from raw laptop teardown and 3D CAD fabrication 
 
 ## Phase 4: Local AI Software Company Orchestration & CAD/GUI Automation *(Core Orchestrator Completed)*
 - [x] **Code Intelligence & Isolated Sandbox Tools (`v4.6.0`):** AST Repo-Map generator (`code_intel`), `ripgrep` code search, `git worktree` isolated task branches, and network-disabled `bwrap --unshare-net` lint/test verification (`pytest`, `ruff`, `mypy`)
-- [x] **JARVIS DevCompany Multi-Agent Orchestrator (`v5.0.0`, `brain/company/`):** PostgreSQL-backed persistent jobs (`Architect → Parallel Coders [2 slots] → 1.7B Analyst + QA Auto-Fix Loop [<=4 rounds] → Principal Reviewer → CEO Merge Gate`) driven 100% locally with compounding `engineering_lessons` and live Alcatel HUD state mirroring
-- [x] **Phase 5 (`v5.1.0`) Active Bridges:** `/studio` Web Mission Control UI ([`brain/studio/`](brain/studio/)) + MacBook IDE `stdio` MCP server (`jarvis-mcp`, [`brain/mcp/`](brain/mcp/)) + OpenAI-compatible local model gateway ([`brain/api/openai_gateway.py`](brain/api/openai_gateway.py)) — documented in [`docs/STUDIO_AND_MCP.md`](docs/STUDIO_AND_MCP.md)
+- [x] **BILIG DevCompany Multi-Agent Orchestrator (`v5.0.0`, `brain/company/`):** PostgreSQL-backed persistent jobs (`Architect → Parallel Coders [2 slots] → 1.7B Analyst + QA Auto-Fix Loop [<=4 rounds] → Principal Reviewer → CEO Merge Gate`) driven 100% locally with compounding `engineering_lessons` and live Alcatel HUD state mirroring
+- [x] **Phase 5 (`v5.1.0`) Active Bridges:** `/studio` Web Mission Control UI ([`brain/studio/`](brain/studio/)) + MacBook IDE `stdio` MCP server (`bilig-mcp`, [`brain/mcp/`](brain/mcp/)) + OpenAI-compatible local model gateway ([`brain/api/openai_gateway.py`](brain/api/openai_gateway.py)) — documented in [`docs/STUDIO_AND_MCP.md`](docs/STUDIO_AND_MCP.md)
 - [x] **Parametric CAD (`build123d`) & Nightly Growth Mode (`v5.2.0`)**
 
 ---
@@ -70,4 +70,4 @@ This roadmap tracks every phase from raw laptop teardown and 3D CAD fabrication 
 
 ## Phase 6: Autonomous Nightly Growth Mode & Self-Learning Analytics *(Completed in `v5.2.0`)*
 - [x] Analyze `friction_logs`, baseline lint/tests, and AST untested-symbol gaps overnight (`CPU < 58°C` thermal & idle guard), prototyping verified fixes/unit tests in isolated `jarvis/nightly-*` Git branches ([`brain/company/nightly_rnd.py`](brain/company/nightly_rnd.py))
-- [x] Present passing `--unshare-net` `bwrap` candidates with diffs for morning CEO `--no-ff` merge or dismissal via `/studio` Tab 3 and `jarvis-mcp`, alongside compounding `engineering_lessons`, cloud-to-local distillation, and live `local_autonomy_pct` analytics (`/v1/company/autonomy`)
+- [x] Present passing `--unshare-net` `bwrap` candidates with diffs for morning CEO `--no-ff` merge or dismissal via `/studio` Tab 3 and `bilig-mcp`, alongside compounding `engineering_lessons`, cloud-to-local distillation, and live `local_autonomy_pct` analytics (`/v1/company/autonomy`)

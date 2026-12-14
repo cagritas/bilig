@@ -6,7 +6,7 @@
 
 ## 1. Why I Replaced WebView with Pure OpenGL ES 2.0
 
-An old **Alcatel 1T 7 (`TCL 8068`)** tablet (`MediaTek MT8321A`, `Mali-400 MP2`, `Android 8.1 Go`, `957 MB RAM`, `1024×600`) serves as JARVIS's wall-mounted face. Chromium WebView blocklists the Mali-400 MP2 GPU and falls back to CPU software rasterization (`~110 MB` RAM and choppy frame drops on animated Canvas 2D shaders/blurs).
+An old **Alcatel 1T 7 (`TCL 8068`)** tablet (`MediaTek MT8321A`, `Mali-400 MP2`, `Android 8.1 Go`, `957 MB RAM`, `1024×600`) serves as BILIG's wall-mounted face. Chromium WebView blocklists the Mali-400 MP2 GPU and falls back to CPU software rasterization (`~110 MB` RAM and choppy frame drops on animated Canvas 2D shaders/blurs).
 
 Rewriting the entire client in [`android_hud/`](../android_hud/) as a **zero-WebView native OpenGL ES 2.0 application (`40 KB` APK)** eliminated every bottleneck:
 

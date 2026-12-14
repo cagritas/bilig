@@ -258,13 +258,13 @@ def test_company_7_agents_directives_consult_and_solo_task(tmp_path: Path) -> No
 
         roster = client.get("/v1/company/agents").json()["agents"]
         assert {a["agent_id"] for a in roster} == {
-            "atlas",
-            "nova",
-            "orion",
-            "pulse",
-            "sentinel",
-            "vanguard",
-            "nocturne",
+            "kurgu",
+            "etkin",
+            "ocak",
+            "keskin",
+            "kalkan",
+            "ulak",
+            "altan",
         }
 
         # Global directive + Project directive + Agent custom directive
@@ -274,23 +274,30 @@ def test_company_7_agents_directives_consult_and_solo_task(tmp_path: Path) -> No
         )
         assert d1.status_code == 200
         did = d1.json()["directive"]["id"]
-        client.patch("/v1/company/agents/atlas", json={"custom_directive": "Mimari riskleri ayri maddede listele."})
+        client.patch("/v1/company/agents/kurgu", json={"custom_directive": "Mimari riskleri ayri maddede listele."})
 
         c_res = client.post(
-            "/v1/company/agents/atlas/consult",
+            "/v1/company/agents/kurgu/consult",
             json={"message": "Bu proje nasil olceklenir?", "project_slug": "hq_proj"},
         )
         assert c_res.status_code == 200
         c_json = c_res.json()
-        assert c_json["callsign"] == "ATLAS"
+        assert c_json["callsign"] == "KURGU"
         assert c_json["directives_applied"] is True
+        # Legacy alias (atlas -> kurgu) resolves seamlessly
+        c_alias = client.post(
+            "/v1/company/agents/atlas/consult",
+            json={"message": "Kisa mimari ozet?", "project_slug": "hq_proj"},
+        )
+        assert c_alias.status_code == 200
+        assert c_alias.json()["callsign"] == "KURGU"
         last_sys = seen[-1]["messages"][0]["content"]
         assert "strict type hints" in last_sys
         assert "Mimari riskleri" in last_sys
 
-        # Solo task for NOVA emits COMPANY_AGENT_ACTIVITY events and awaits CEO approval
+        # Solo task for ETKIN emits COMPANY_AGENT_ACTIVITY events and awaits CEO approval
         solo = client.post(
-            "/v1/company/agents/nova/solo-task",
+            "/v1/company/agents/etkin/solo-task",
             json={
                 "project_slug": "hq_proj",
                 "title": "farewell ekle",
@@ -311,10 +318,10 @@ def test_company_7_agents_directives_consult_and_solo_task(tmp_path: Path) -> No
         assert solo_mission.get("status") == "awaiting_ceo", solo_mission
 
         activity_events = [e for e in captured_events if e.event_type == SynapseEventType.COMPANY_AGENT_ACTIVITY]
-        assert any(e.payload.get("agent_id") == "nova" and e.payload.get("state") == "coding" for e in activity_events)
+        assert any(e.payload.get("agent_id") == "etkin" and e.payload.get("state") == "coding" for e in activity_events)
 
-        nova_act = client.get("/v1/company/agents/nova/activity")
-        assert nova_act.status_code == 200 and len(nova_act.json()["events"]) >= 2
+        etkin_act = client.get("/v1/company/agents/etkin/activity")
+        assert etkin_act.status_code == 200 and len(etkin_act.json()["events"]) >= 2
 
         client.post(f"/v1/company/missions/{solo_mid}/approve", json={"approved": False, "reason": "test cleanup"})
 

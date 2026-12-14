@@ -69,7 +69,7 @@ def test_hud_assets_heartbeat_lifecycle_and_cross_session_mirroring(tmp_path: Pa
         # HUD static assets load cleanly
         idx_res = client.get("/hud/index.html")
         assert idx_res.status_code == 200
-        assert "J.A.R.V.I.S." in idx_res.text
+        assert "B.I.L.I.G." in idx_res.text
 
         # Device heartbeat stored and reflected in /health
         hb = client.post(

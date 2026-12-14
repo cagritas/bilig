@@ -163,7 +163,7 @@ class NightlyRnDEngine:
                     {
                         "role": "system",
                         "content": (
-                            "You are JARVIS Nightly R&D Engineer running completely offline. "
+                            "You are ALTAN, the BILIG Nightly R&D Engineer running completely offline. "
                             "Respond cleanly with <<<FILE_WRITE path=\"...\">>> or <<<FILE_EDIT path=\"...\">>> blocks, "
                             "or <<<NO_CHANGES>>> if no reliable fix/test is appropriate."
                         ),
@@ -524,7 +524,7 @@ class NightlyRnDEngine:
         frictions = await self._list_open_frictions()
         if hasattr(self._company, "record_and_emit_agent_activity"):
             await self._company.record_and_emit_agent_activity(
-                "nocturne",
+                "altan",
                 state="testing",
                 event_type="nightly_scan_started",
                 summary=f"Gece Otonom Ar-Ge taramasi ({len(targets)} proje)",
@@ -535,7 +535,7 @@ class NightlyRnDEngine:
         finally:
             if hasattr(self._company, "record_and_emit_agent_activity"):
                 await self._company.record_and_emit_agent_activity(
-                    "nocturne",
+                    "altan",
                     state="idle",
                     event_type="nightly_scan_completed",
                     summary="Gece Ar-Ge dongusu tamamlandi",

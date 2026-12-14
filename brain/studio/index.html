@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#ff1f3d" />
-  <title>JARVIS STUDIO MISSION CONTROL — Unified AI OS</title>
+  <title>BILIG // STUDIO MISSION CONTROL — Unified AI OS</title>
   <link rel="manifest" href="/studio/manifest.json" />
   <link rel="icon" type="image/svg+xml" href="/studio/icon.svg" />
   <link rel="stylesheet" href="/studio/style.css" />
@@ -17,7 +17,7 @@
         <button type="button" class="btn-ghost btn-sm" id="btn-user-toggle-sidebar" title="Sohbet Geçmişi">☰</button>
         <div class="gemini-brand">
           <span class="reactor-ring"><span class="reactor-dot"></span></span>
-          <span class="gemini-title">J.A.R.V.I.S.</span>
+          <span class="gemini-title">B.I.L.I.G.</span>
           <span class="gemini-pill">Local AI</span>
         </div>
       </div>
@@ -35,10 +35,10 @@
     <header class="top-bar">
       <div class="brand-cluster">
         <span class="reactor-ring"><span class="reactor-dot"></span></span>
-        <span class="brand-title">J.A.R.V.I.S. // STUDIO MISSION CONTROL</span>
+        <span class="brand-title">B.I.L.I.G. // STUDIO MISSION CONTROL</span>
       </div>
       <div class="telemetry-cluster">
-        <span class="pill" id="top-model-badge">Qwen3-Coder-30B + 1.7B · v6.1.0 <span class="help-q" tabindex="0" data-help="tel_models">?</span></span>
+        <span class="pill" id="top-model-badge">Qwen3-Coder-30B + 1.7B · v7.0.0 <span class="help-q" tabindex="0" data-help="tel_models">?</span></span>
         <span class="pill" id="tel-cpu">CPU --°C <span class="help-q" tabindex="0" data-help="tel_cpu">?</span></span>
         <span class="pill" id="tel-ram">RAM -- <span class="help-q" tabindex="0" data-help="tel_ram">?</span></span>
         <span class="pill" id="tel-gtt">GTT -- <span class="help-q" tabindex="0" data-help="tel_gtt">?</span></span>
@@ -58,7 +58,7 @@
 
     <div class="os-body">
       <!-- Left Activity Rail -->
-      <nav class="activity-rail" aria-label="JARVIS OS Navigation">
+      <nav class="activity-rail" aria-label="BILIG OS Navigation">
         <button type="button" class="rail-btn active" data-nav-tab="chat" title="Sohbet & Derin Araştırma">
           <span class="rail-ico">💬</span>
           <span class="rail-lbl" data-i18n="nav_chat">Sohbet</span>
@@ -143,7 +143,7 @@
             <div class="chat-messages" id="chat-messages"></div>
 
             <div class="chat-composer">
-              <textarea id="chat-input" class="chat-textarea" rows="2" data-i18n-placeholder="chat_input_ph" placeholder="JARVIS'e sor veya araştırma başlat... (Enter ile gönder)"></textarea>
+              <textarea id="chat-input" class="chat-textarea" rows="2" data-i18n-placeholder="chat_input_ph" placeholder="BILIG'e sor veya araştırma başlat... (Enter ile gönder)"></textarea>
               <button type="button" class="btn-primary" id="btn-send-chat" data-i18n="send">Gönder</button>
             </div>
           </div>
@@ -206,11 +206,11 @@
             <div class="ide-agent-log" id="ws-agent-log"></div>
             <div class="ide-agent-compose">
               <select id="ws-agent-specialist" class="inp">
-                <option value="nova">NOVA (Backend/API)</option>
-                <option value="orion">ORION (Systems/DevOps)</option>
-                <option value="atlas">ATLAS (Architect)</option>
-                <option value="pulse">PULSE (QA & Test)</option>
-                <option value="sentinel">SENTINEL (Security)</option>
+                <option value="etkin">ETKIN (Backend/API)</option>
+                <option value="ocak">OCAK (Systems/DevOps)</option>
+                <option value="kurgu">KURGU (Architect)</option>
+                <option value="keskin">KESKIN (QA & Test)</option>
+                <option value="kalkan">KALKAN (Security)</option>
               </select>
               <textarea id="ws-agent-prompt" class="chat-textarea" rows="3" data-i18n-placeholder="ide_agent_ph" placeholder="Seçili dosya/satırlar için soru sor veya worktree değişikliği iste..."></textarea>
               <div class="ide-action-row">
@@ -304,14 +304,14 @@
               <div class="card-hdr-row">
                 <h3><span data-i18n="mem_kpi_hdr">Otonomi & Öz-Öğrenme KPI</span> <span class="help-q" tabindex="0" data-help="mem_autonomy">?</span></h3>
                 <button type="button" class="btn-primary btn-sm with-q" id="btn-run-nightly-now">
-                  <span data-i18n="mem_run_nightly">NOCTURNE Taraması Başlat</span>
+                  <span data-i18n="mem_run_nightly">ALTAN Taraması Başlat</span>
                   <span class="help-q" tabindex="0" data-help="mem_nightly">?</span>
                 </button>
               </div>
               <div class="kpi-grid" id="mem-autonomy-kpis"></div>
               <h4 data-i18n="mem_lessons_hdr">Öğrenilmiş Mühendislik Dersleri</h4>
               <div id="mem-lessons-list" class="scroll-list"></div>
-              <h4 data-i18n="mem_runs_hdr">Gece Ar-Ge (NOCTURNE) Koşuları</h4>
+              <h4 data-i18n="mem_runs_hdr">Gece Ar-Ge (ALTAN) Koşuları</h4>
               <div id="mem-nightly-runs" class="scroll-list"></div>
             </div>
 
@@ -389,7 +389,7 @@
         <section class="view-panel settings-layout hidden" data-view-panel="settings">
           <div class="settings-hdr">
             <h2 data-i18n="set_title">SİSTEM & ARAYÜZ AYARLARI</h2>
-            <span class="muted-sub" data-i18n="set_sub">Arayüz dilini, neon HUD temasını, ofis oyununu ve canlı JARVIS arka uç motorunu tek ekrandan yönet.</span>
+            <span class="muted-sub" data-i18n="set_sub">Arayüz dilini, neon HUD temasını, ofis oyununu ve canlı BILIG arka uç motorunu tek ekrandan yönet.</span>
           </div>
 
           <div class="settings-grid">
@@ -525,7 +525,7 @@
                   <input type="number" id="be-nightly-temp" class="inp compact-sel" min="45" max="75" value="58" />
                 </div>
                 <label class="toggle-row">
-                  <span><strong>NOCTURNE Gece Otonom Ar-Ge Aktif</strong></span>
+                  <span><strong>ALTAN Gece Otonom Ar-Ge Aktif</strong></span>
                   <input type="checkbox" id="be-enable-nightly" checked />
                 </label>
                 <label class="toggle-row">
@@ -640,7 +640,7 @@
         <button type="button" class="icon-btn" id="btn-close-token-modal">×</button>
       </div>
       <form id="form-lan-token" class="stack-form">
-        <input type="password" id="inp-lan-token" class="inp" placeholder="X-Jarvis-Token değerini girin..." />
+        <input type="password" id="inp-lan-token" class="inp" placeholder="X-Bilig-Token / X-Jarvis-Token..." />
         <button type="submit" class="btn-primary">Kaydet & Bağlan</button>
       </form>
     </div>
@@ -766,7 +766,7 @@
         <div class="brand-cluster">
           <span class="reactor-ring"><span class="reactor-dot"></span></span>
           <div>
-            <h2 data-i18n="auth_title">JARVIS OS // KİMLİK DOĞRULAMA</h2>
+            <h2 data-i18n="auth_title">BILIG OS // KİMLİK DOĞRULAMA</h2>
             <p class="muted-sub" data-i18n="auth_sub">Yerel ağ veya ZeroTier üzerinden güvenli erişim.</p>
           </div>
         </div>

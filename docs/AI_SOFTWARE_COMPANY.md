@@ -4,7 +4,7 @@
 
 Generic multi-agent frameworks (AutoGen, CrewAI, LangGraph defaults) assume fast cloud prefill (`>5,000 tok/s`) and massive context windows. On single-channel DDR4-3200 hardware (`~100 tok/s` prompt evaluation, `32,768` unified KV tokens split across `--parallel 2` slots -> `16,384` tokens/slot), naive agent handoffs that re-write system prompts and paste entire source trees + raw pytest logs cause severe **KV-cache thrashing** (`3–5 min` latency spikes per step).
 
-**JARVIS DevCompany** solves this directly at the systems layer:
+**BILIG DevCompany** solves this directly at the systems layer:
 
 1. **Pinned Shared Mission Prefix ([`prompts.py`](../brain/company/prompts.py)):**
    Every role (`Architect`, `Coder`, `QA Engineer`, `Principal Reviewer`) receives the **byte-identical leading context**:
@@ -46,7 +46,7 @@ Schema in [`brain/memory/schema.sql`](../brain/memory/schema.sql) tracks every m
 - `company_projects`: registered git repositories, default branches, `lint_cmd`, and `test_cmd`.
 - `company_missions`: full FSM state (`queued` -> `architecting` -> `coding` -> `qa_fixing` -> `reviewing` -> `awaiting_ceo` -> `merged` | `rejected` | `failed` | `cancelled`), `arch_spec`, `qa_rounds`, `review_score`, `review_verdict`, and `final_diff`.
 - `company_tasks`: topological DAG nodes with `depends_on` wave tracking and active worker slot assignments (`0` or `1`).
-- `company_agents` & `company_agent_events`: named virtual-office specialists (`ATLAS`, `NOVA`, `ORION`, `PULSE`, `SENTINEL`, `VANGUARD`, `NOCTURNE`), live state transitions (`thinking`, `coding`, `testing`, `reviewing`, `talking`, `idle`), and activity logs supporting 1-on-1 `consult` & isolated `solo_task` workflows.
+- `company_agents` & `company_agent_events`: named virtual-office specialists (`KURGU`, `ETKIN`, `OCAK`, `KESKIN`, `KALKAN`, `ULAK`, `ALTAN`), live state transitions (`thinking`, `coding`, `testing`, `reviewing`, `talking`, `idle`), and activity logs supporting 1-on-1 `consult` & isolated `solo_task` workflows.
 - `company_directives`: persistent CEO rules scoped across `global`, `project`, or `agent` targets, automatically compiled into prompt prefixes.
 - `engineering_lessons`: `1024-dim` `bge-m3` vectors indexed via HNSW. Whenever QA fixes an error across rounds `r -> r+1`, the root cause and fix pattern are embedded and automatically injected into future missions on that codebase.
 
@@ -72,4 +72,4 @@ Beyond interactive DevCompany missions, [`nightly_rnd.py`](../brain/company/nigh
 
 1. **AST Gap & Friction Scan:** Scans baseline `ruff`/`pytest`, detects untested public Python functions/classes via `scan_repository_gaps()`, and reads unresolved `friction_logs`.
 2. **Isolated Branch Prototyping:** Generates minimal unit tests or bugfixes inside `jarvis/nightly-*` worktrees and verifies them under `bwrap --unshare-net` (discarding any branch whose verification fails).
-3. **Stateless Morning CEO Review & Autonomy Telemetry:** Unmounts worktree directories while retaining verified `jarvis/nightly-*` branches in `nightly_rnd_runs` for one-click `--no-ff` merge or dismissal in `/studio` Tab 3 or `jarvis-mcp`, paired with `GET /v1/company/autonomy` tracking `local_autonomy_pct`, `engineering_lessons`, `knowledge_cache`, and `procedural_playbooks`.
+3. **Stateless Morning CEO Review & Autonomy Telemetry:** Unmounts worktree directories while retaining verified `jarvis/nightly-*` branches in `nightly_rnd_runs` for one-click `--no-ff` merge or dismissal in `/studio` Tab 3 or `bilig-mcp`, paired with `GET /v1/company/autonomy` tracking `local_autonomy_pct`, `engineering_lessons`, `knowledge_cache`, and `procedural_playbooks`.

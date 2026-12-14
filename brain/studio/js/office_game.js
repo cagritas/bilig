@@ -184,16 +184,16 @@ export class VirtualOfficeGame {
     for (const id of this._demoTimers) clearTimeout(id);
     this._demoTimers = [];
     const steps = [
-      [0, { agent_id: "atlas", state: "thinking", bubble_text: "Mimari & DAG planlaniyor...", target_zone: "arch_office" }],
-      [850, { agent_id: "atlas", state: "idle", bubble_text: "DAG hazir -> NOVA & ORION", packet_to: "nova" }],
-      [1300, { agent_id: "nova", state: "coding", bubble_text: "API endpoint yaziliyor..." }],
-      [1500, { agent_id: "orion", state: "coding", bubble_text: "Worktree & pgvector optimize!" }],
-      [2600, { agent_id: "nova", state: "idle", bubble_text: "QA testine hazir!", packet_to: "pulse" }],
-      [2900, { agent_id: "orion", state: "idle", bubble_text: "Test Lab'a aktarildi", packet_to: "pulse" }],
-      [3250, { agent_id: "pulse", state: "testing", bubble_text: "bwrap pytest & ruff calisiyor..." }],
-      [4300, { agent_id: "pulse", state: "idle", bubble_text: "45/45 PASS -> SENTINEL", packet_to: "sentinel" }],
-      [4700, { agent_id: "sentinel", state: "reviewing", bubble_text: "Guvenlik diff skoru: 97/100" }],
-      [5800, { agent_id: "sentinel", state: "idle", bubble_text: "CEO onayina sunuldu!", packet_to: "ceo_desk" }],
+      [0, { agent_id: "kurgu", state: "thinking", bubble_text: "Mimari & DAG planlaniyor...", target_zone: "arch_office" }],
+      [850, { agent_id: "kurgu", state: "idle", bubble_text: "DAG hazir -> ETKIN & OCAK", packet_to: "etkin" }],
+      [1300, { agent_id: "etkin", state: "coding", bubble_text: "API endpoint yaziliyor..." }],
+      [1500, { agent_id: "ocak", state: "coding", bubble_text: "Worktree & pgvector optimize!" }],
+      [2600, { agent_id: "etkin", state: "idle", bubble_text: "QA testine hazir!", packet_to: "keskin" }],
+      [2900, { agent_id: "ocak", state: "idle", bubble_text: "Test Lab'a aktarildi", packet_to: "keskin" }],
+      [3250, { agent_id: "keskin", state: "testing", bubble_text: "bwrap pytest & ruff calisiyor..." }],
+      [4300, { agent_id: "keskin", state: "idle", bubble_text: "49/49 PASS -> KALKAN", packet_to: "kalkan" }],
+      [4700, { agent_id: "kalkan", state: "reviewing", bubble_text: "Guvenlik diff skoru: 97/100" }],
+      [5800, { agent_id: "kalkan", state: "idle", bubble_text: "CEO onayina sunuldu!", packet_to: "ceo_desk" }],
     ];
     for (const [delay, ev] of steps) {
       const tid = setTimeout(() => this.applyActivity(ev), delay);

@@ -1,4 +1,4 @@
-"""Rich interactive and scriptable CLI client for JARVIS /ws/synapse."""
+"""Rich interactive and scriptable CLI client for BILIG /ws/synapse."""
 
 from __future__ import annotations
 
@@ -70,7 +70,7 @@ async def run_cli(url: str, single_prompt: str | None = None, auto_mode: str | N
             Panel(
                 f"Oturum: [cyan]{session_id}[/cyan] | CPU: {tele.get('cpu_temp_c')}°C | "
                 f"RAM Bos: {tele.get('ram_available_gib')} GiB | GTT: {tele.get('gtt_used_gib')}/{tele.get('gtt_total_gib')} GiB",
-                title=f"[bold cyan]JARVIS Brain v{__version__}[/bold cyan]",
+                title=f"[bold cyan]BILIG Brain v{__version__}[/bold cyan]",
             )
         )
 
@@ -107,7 +107,7 @@ async def run_cli(url: str, single_prompt: str | None = None, auto_mode: str | N
                     token_txt = pl.get("text", "")
                     if token_txt:
                         if not printed_tokens and not printed_chunks:
-                            console.print("\n[bold green]JARVIS:[/bold green] ", end="")
+                            console.print("\n[bold green]BILIG:[/bold green] ", end="")
                             printed_tokens = True
                             at_line_start = False
                         sys.stdout.write(token_txt)
@@ -117,7 +117,7 @@ async def run_cli(url: str, single_prompt: str | None = None, auto_mode: str | N
                     if printed_tokens:
                         continue
                     if not printed_chunks:
-                        console.print("\n[bold green]JARVIS:[/bold green] ", end="")
+                        console.print("\n[bold green]BILIG:[/bold green] ", end="")
                         printed_chunks = True
                         at_line_start = False
                     chunk_txt = pl.get("text", "")
@@ -129,7 +129,7 @@ async def run_cli(url: str, single_prompt: str | None = None, auto_mode: str | N
                     at_line_start = is_nl
                 elif etype == "brain.final_response":
                     if not printed_tokens and not printed_chunks and pl.get("text"):
-                        console.print(f"\n[bold green]JARVIS:[/bold green] {pl.get('text')}")
+                        console.print(f"\n[bold green]BILIG:[/bold green] {pl.get('text')}")
                     elif not at_line_start:
                         sys.stdout.write("\n")
                         sys.stdout.flush()
@@ -160,7 +160,7 @@ async def run_cli(url: str, single_prompt: str | None = None, auto_mode: str | N
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=f"JARVIS Brain v{__version__} SynapseBus CLI")
+    parser = argparse.ArgumentParser(description=f"BILIG Brain v{__version__} SynapseBus CLI")
     parser.add_argument("--url", default="ws://127.0.0.1:8000/ws/synapse", help="SynapseBus WebSocket URL")
     parser.add_argument("--prompt", default=None, help="Tek seferlik komut calistir ve cik")
     parser.add_argument("--auto-mode", choices=["approve_all", "reject_all"], default=None)

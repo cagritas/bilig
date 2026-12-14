@@ -262,6 +262,7 @@ def test_openai_gateway_models_chat_streaming_and_embeddings(tmp_path: Path) -> 
         ids = [m["id"] for m in models_res.json()["data"]]
         assert "qwen3-coder-30b-a3b" in ids
         assert "qwen3-1.7b-fast" in ids
+        assert "bilig-agent" in ids
         assert "jarvis-agent" in ids
         assert "bge-m3" in ids
 
@@ -318,7 +319,7 @@ async def test_mcp_server_protocol_tools_resources_and_framing(tmp_path: Path) -
     )
     assert init is not None
     assert init["result"]["protocolVersion"] == "2025-03-26"
-    assert init["result"]["serverInfo"]["name"] == "jarvis-mcp"
+    assert init["result"]["serverInfo"]["name"] == "bilig-mcp"
 
     assert await srv.handle_message({"jsonrpc": "2.0", "method": "notifications/initialized"}) is None
     assert (await srv.handle_message({"jsonrpc": "2.0", "id": 2, "method": "ping"}))["result"] == {}
@@ -328,8 +329,8 @@ async def test_mcp_server_protocol_tools_resources_and_framing(tmp_path: Path) -
     tool_names = {t["name"] for t in tlist["result"]["tools"]}
     assert len(tool_names) == 16
     assert {
-        "jarvis_health",
-        "jarvis_ask",
+        "bilig_health",
+        "bilig_ask",
         "company_list_projects",
         "company_register_project",
         "company_repo_map",
@@ -346,12 +347,16 @@ async def test_mcp_server_protocol_tools_resources_and_framing(tmp_path: Path) -
         "company_manage_directives",
     } == tool_names
 
-    # 3. tools/call end-to-end
+    # 3. tools/call end-to-end (new + legacy alias)
     h_call = await srv.handle_message(
-        {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "jarvis_health", "arguments": {}}}
+        {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "bilig_health", "arguments": {}}}
     )
     assert h_call["result"]["isError"] is False
     assert '"status": "ok"' in h_call["result"]["content"][0]["text"]
+    h_legacy = await srv.handle_message(
+        {"jsonrpc": "2.0", "id": 40, "method": "tools/call", "params": {"name": "jarvis_health", "arguments": {}}}
+    )
+    assert h_legacy["result"]["isError"] is False
 
     reg_call = await srv.handle_message(
         {
@@ -407,15 +412,15 @@ async def test_mcp_server_protocol_tools_resources_and_framing(tmp_path: Path) -
     rlist = await srv.handle_message({"jsonrpc": "2.0", "id": 10, "method": "resources/list"})
     uris = {r["uri"] for r in rlist["result"]["resources"]}
     assert uris == {
-        "jarvis://health",
-        "jarvis://company/projects",
-        "jarvis://company/missions",
-        "jarvis://company/autonomy",
-        "jarvis://company/agents",
+        "bilig://health",
+        "bilig://company/projects",
+        "bilig://company/missions",
+        "bilig://company/autonomy",
+        "bilig://company/agents",
     }
 
     rread = await srv.handle_message(
-        {"jsonrpc": "2.0", "id": 11, "method": "resources/read", "params": {"uri": "jarvis://company/projects"}}
+        {"jsonrpc": "2.0", "id": 11, "method": "resources/read", "params": {"uri": "bilig://company/projects"}}
     )
     assert "mcp_proj" in rread["result"]["contents"][0]["text"]
 

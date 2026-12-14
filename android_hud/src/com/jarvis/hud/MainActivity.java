@@ -290,7 +290,7 @@ public class MainActivity extends Activity implements SynapseWsClient.Listener, 
         LinearLayout brandRow = new LinearLayout(this);
         brandRow.setOrientation(LinearLayout.HORIZONTAL);
         brandRow.setGravity(Gravity.CENTER_VERTICAL);
-        brandNameView = makeLabel("J.A.R.V.I.S.", 13, COL_CRIMSON, true);
+        brandNameView = makeLabel("B.I.L.I.G.", 13, COL_CRIMSON, true);
         brandNameView.setLetterSpacing(0.22f);
         connTagBg = makeCardDrawable(COL_CRIMSON, Color.TRANSPARENT, 3);
         connLabelView = makeLabel("BAĞLANIYOR", 9, COL_CRIMSON, true);
@@ -369,7 +369,7 @@ public class MainActivity extends Activity implements SynapseWsClient.Listener, 
         LinearLayout centerBox = new LinearLayout(this);
         centerBox.setOrientation(LinearLayout.VERTICAL);
         centerBox.setGravity(Gravity.CENTER);
-        TextView coreTitle = makeLabel("J.A.R.V.I.S.", 18, Color.WHITE, true);
+        TextView coreTitle = makeLabel("B.I.L.I.G.", 18, Color.WHITE, true);
         coreTitle.setLetterSpacing(0.32f);
         coreTitle.setShadowLayer(px(8), 0, 0, COL_CRIMSON);
         coreStateView = makeLabel("BAŞLATILIYOR", 10, COL_CRIMSON, true);
@@ -434,7 +434,7 @@ public class MainActivity extends Activity implements SynapseWsClient.Listener, 
         standbyClockView = makeLabel("00:00", 46, 0xDCEEE0E6, true);
         standbyClockView.setLetterSpacing(0.18f);
         standbyClockView.setPadding(0, px(12), 0, px(6));
-        standbyTitleView = makeLabel("JARVIS ÇEKİRDEĞİ BEKLEMEDE", 13, COL_CRIMSON, true);
+        standbyTitleView = makeLabel("BILIG ÇEKİRDEĞİ BEKLEMEDE", 13, COL_CRIMSON, true);
         standbyTitleView.setLetterSpacing(0.20f);
         standbySubView = makeLabel("Sistem açıldığında otomatik ateşlenecek", 11, COL_MUTED, false);
         standbySubView.setPadding(0, px(6), 0, 0);
@@ -677,7 +677,7 @@ public class MainActivity extends Activity implements SynapseWsClient.Listener, 
             "[01/04] VULKAN 1.4 RENOIR :: 24.0 GiB GTT ATEŞLENİYOR",
             "[02/04] QWEN3-CODER-30B + 1.7B :: ÇİFT MODEL SENKRON",
             "[03/04] DEVCOMPANY & PGVECTOR :: OTONOM MÜHENDİSLİK HAZIR",
-            "[ONLINE] J.A.R.V.I.S. v5.0 HAZIR — HOŞ GELDİN ÇAĞRI"
+            "[ONLINE] B.I.L.I.G. v7.0 HAZIR — HOŞ GELDİN"
         };
         for (int i = 0; i < steps.length; i++) {
             final String msg = steps[i];
@@ -707,7 +707,7 @@ public class MainActivity extends Activity implements SynapseWsClient.Listener, 
             @Override public void run() {
                 if (!inStandby || destroyed) return;
                 standbyTitleView.setText(titleTxt);
-                standbySubView.setText("JARVIS bilgisayarı açıldığında otomatik ateşlenecek");
+                standbySubView.setText("BILIG bilgisayarı açıldığında otomatik ateşlenecek");
                 standbyOverlay.setVisibility(View.VISIBLE);
                 if (renderer != null) renderer.setVisualState("standby");
                 applyStateAccent(COL_CRIMSON, "BEKLEMEDE");

@@ -314,7 +314,7 @@ export class ChatView {
         const userBadge = escapeHtml(this.ctx.getUserBadge?.() || "U");
         return `
           <div class="chat-bubble ${isUser ? "user" : "assistant"}">
-            <div class="chat-avatar">${isUser ? userBadge : "J"}</div>
+            <div class="chat-avatar">${isUser ? userBadge : "B"}</div>
             <div class="chat-content">
               ${thoughtHtml}
               ${bodyHtml}

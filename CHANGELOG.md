@@ -13,6 +13,16 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ---
 
+## [7.0.0] - 2026-12-14
+
+BILIG Ecosystem Rebrand & Pure Turkic ASCII 7-Agent Roster
+
+### Changed
+- **Primary Brand Identity (`BILIG`):** Rebranded the platform from `J.A.R.V.I.S.` to **`BILIG`** (Old Turkic *Kutadgu Bilig*: wisdom, deep knowledge & cognition) across the Python package metadata (`bilig-brain`), AI system persona (`_STATIC_SYSTEM_PROMPT`), FastAPI app title, OpenAI gateway (`bilig-agent` with `jarvis-agent` alias), MCP server (`bilig-mcp`, `bilig_health`, `bilig_ask`, `bilig://*` with `jarvis_*`/`jarvis://*` compatibility aliases), CLI (`bilig-cli`, `bilig-voice`), `/studio` UI, `/hud` web face, Android 61 FPS OpenGL ES 2.0 HUD, GitHub repository (`cagritas/bilig`), and HuggingFace portfolio cards.
+- **7 Pure Turkic ASCII Specialists ([`brain/company/agents.py`](brain/company/agents.py), [`brain/memory/hippocampus.py`](brain/memory/hippocampus.py)):** Migrated DevCompany callsigns to **`KURGU`** *(was `ATLAS`)*, **`ETKIN`** *(was `NOVA`)*, **`OCAK`** *(was `ORION`)*, **`KESKIN`** *(was `PULSE`)*, **`KALKAN`** *(was `SENTINEL`)*, **`ULAK`** *(was `VANGUARD`)*, and **`ALTAN`** *(was `NOCTURNE`)* with transparent PostgreSQL row/event/directive migration (`LEGACY_AGENT_ALIASES` + `resolve_agent_id`).
+
+---
+
 ## [6.2.1] - 2026-12-14
 
 Web-Grounded Anti-Hallucination Routing, Turkish SearXNG Language Detection & Multi-User Persona Fixes

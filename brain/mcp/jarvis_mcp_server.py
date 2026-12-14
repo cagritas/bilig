@@ -1,4 +1,4 @@
-"""Standards-compliant JSON-RPC 2.0 stdio MCP server exposing JARVIS Brain, DevCompany, AST RepoMap, and Memory."""
+"""Standards-compliant JSON-RPC 2.0 stdio MCP server exposing BILIG Brain, DevCompany, AST RepoMap, and Memory."""
 
 from __future__ import annotations
 
@@ -20,8 +20,8 @@ DEFAULT_PROTOCOL_VERSION = "2024-11-05"
 
 MCP_TOOLS: list[dict[str, Any]] = [
     {
-        "name": "jarvis_health",
-        "description": "Check live JARVIS system health, active local LLM models, hardware temperatures, and GTT/RAM usage.",
+        "name": "bilig_health",
+        "description": "Check live BILIG system health, active local LLM models, hardware temperatures, and GTT/RAM usage.",
         "inputSchema": {
             "type": "object",
             "properties": {},
@@ -29,12 +29,12 @@ MCP_TOOLS: list[dict[str, Any]] = [
         },
     },
     {
-        "name": "jarvis_ask",
-        "description": "Ask JARVIS Brain a question or run a tool-assisted reasoning turn (RAG memory + local hardware/web/code tools).",
+        "name": "bilig_ask",
+        "description": "Ask BILIG Brain a question or run a tool-assisted reasoning turn (RAG memory + local hardware/web/code tools).",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "message": {"type": "string", "description": "Prompt or question for JARVIS Brain."},
+                "message": {"type": "string", "description": "Prompt or question for BILIG Brain."},
                 "allow_antigravity": {
                     "type": "boolean",
                     "description": "Allow cloud escalation if ai_mode permits (defaults to false for local-first).",
@@ -46,7 +46,7 @@ MCP_TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "company_list_projects",
-        "description": "List all Git repositories registered with the JARVIS local AI Software Company.",
+        "description": "List all Git repositories registered with the BILIG local AI Software Company.",
         "inputSchema": {
             "type": "object",
             "properties": {},
@@ -55,7 +55,7 @@ MCP_TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "company_register_project",
-        "description": "Register a local Git repository with JARVIS DevCompany so autonomous coding missions can run against it.",
+        "description": "Register a local Git repository with BILIG DevCompany so autonomous coding missions can run against it.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -189,11 +189,11 @@ MCP_TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "company_consult_agent",
-        "description": "Hold a 1-on-1 read-only consultation with a specific DevCompany specialist (atlas, nova, orion, pulse, sentinel, vanguard, nocturne).",
+        "description": "Hold a 1-on-1 read-only consultation with a specific DevCompany specialist (kurgu, etkin, ocak, keskin, kalkan, ulak, altan).",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "agent_id": {"type": "string", "description": "Specialist agent_id (e.g. 'atlas', 'nova', 'sentinel')."},
+                "agent_id": {"type": "string", "description": "Specialist agent_id (e.g. 'kurgu', 'etkin', 'kalkan')."},
                 "message": {"type": "string", "description": "Technical question or design review prompt for this specialist."},
                 "project_slug": {"type": "string", "description": "Optional registered project slug for RepoMap context."},
             },
@@ -207,7 +207,7 @@ MCP_TOOLS: list[dict[str, Any]] = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "agent_id": {"type": "string", "description": "Specialist agent_id (e.g. 'nova', 'orion', 'pulse')."},
+                "agent_id": {"type": "string", "description": "Specialist agent_id (e.g. 'etkin', 'ocak', 'keskin')."},
                 "project_slug": {"type": "string", "description": "Target registered project slug."},
                 "title": {"type": "string", "description": "Short task title."},
                 "brief": {"type": "string", "description": "Detailed task requirements and target files."},
@@ -239,31 +239,31 @@ MCP_TOOLS: list[dict[str, Any]] = [
 
 MCP_RESOURCES: list[dict[str, Any]] = [
     {
-        "uri": "jarvis://health",
-        "name": "JARVIS System Health & Telemetry",
+        "uri": "bilig://health",
+        "name": "BILIG System Health & Telemetry",
         "description": "Live hardware temperatures, Vulkan GTT/RAM state, models, and service dependencies.",
         "mimeType": "application/json",
     },
     {
-        "uri": "jarvis://company/projects",
+        "uri": "bilig://company/projects",
         "name": "DevCompany Registered Projects",
         "description": "List of local repositories registered for autonomous multi-agent coding missions.",
         "mimeType": "application/json",
     },
     {
-        "uri": "jarvis://company/missions",
+        "uri": "bilig://company/missions",
         "name": "Recent DevCompany Missions",
         "description": "Status summary of recent autonomous software company missions.",
         "mimeType": "application/json",
     },
     {
-        "uri": "jarvis://company/autonomy",
+        "uri": "bilig://company/autonomy",
         "name": "Local Autonomy & Self-Learning Analytics",
         "description": "Live local autonomy percentage, engineering lessons, knowledge cache, and nightly R&D stats.",
         "mimeType": "application/json",
     },
     {
-        "uri": "jarvis://company/agents",
+        "uri": "bilig://company/agents",
         "name": "DevCompany 7-Agent Roster & Live States",
         "description": "Live status, zones, custom directives, and stats of the 7 virtual office specialists.",
         "mimeType": "application/json",
@@ -320,10 +320,10 @@ class JarvisMcpServer:
         return resp.json()
 
     async def _dispatch_tool(self, name: str, args: dict[str, Any]) -> Any:
-        if name == "jarvis_health":
+        if name in {"bilig_health", "jarvis_health"}:
             return await self._req("GET", "/health")
 
-        if name == "jarvis_ask":
+        if name in {"bilig_ask", "jarvis_ask"}:
             message = str(args.get("message", "")).strip()
             if not message:
                 raise ValueError("'message' parameter is required.")
@@ -496,15 +496,16 @@ class JarvisMcpServer:
         raise KeyError(f"Unknown MCP tool: {name}")
 
     async def _read_resource(self, uri: str) -> dict[str, Any]:
-        if uri == "jarvis://health":
+        norm_uri = uri.replace("jarvis://", "bilig://", 1) if uri.startswith("jarvis://") else uri
+        if norm_uri == "bilig://health":
             data = await self._req("GET", "/health")
-        elif uri == "jarvis://company/projects":
+        elif norm_uri == "bilig://company/projects":
             data = await self._req("GET", "/v1/company/projects")
-        elif uri == "jarvis://company/missions":
+        elif norm_uri == "bilig://company/missions":
             data = await self._req("GET", "/v1/company/missions", params={"limit": 20})
-        elif uri == "jarvis://company/autonomy":
+        elif norm_uri == "bilig://company/autonomy":
             data = await self._req("GET", "/v1/company/autonomy")
-        elif uri == "jarvis://company/agents":
+        elif norm_uri == "bilig://company/agents":
             data = await self._req("GET", "/v1/company/agents")
         else:
             raise KeyError(f"Unknown resource URI: {uri}")
@@ -542,7 +543,7 @@ class JarvisMcpServer:
                             "resources": {"listChanged": False},
                         },
                         "serverInfo": {
-                            "name": "jarvis-mcp",
+                            "name": "bilig-mcp",
                             "version": __version__,
                         },
                     },

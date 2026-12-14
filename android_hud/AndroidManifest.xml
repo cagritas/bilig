@@ -25,7 +25,7 @@
     <application
         android:allowBackup="false"
         android:hardwareAccelerated="true"
-        android:label="JARVIS HUD"
+        android:label="BILIG HUD"
         android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
         android:usesCleartextTraffic="true">
 

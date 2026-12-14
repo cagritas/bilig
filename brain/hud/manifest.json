@@ -1,6 +1,6 @@
 {
-  "name": "JARVIS Neural Core",
-  "short_name": "JARVIS",
+  "name": "BILIG Neural Core",
+  "short_name": "BILIG",
   "start_url": "/hud/?mode=hud",
   "display": "fullscreen",
   "orientation": "any",

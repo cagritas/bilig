@@ -5,8 +5,8 @@ Contributions, benchmarks on additional hardware/APUs, language indexers for `co
 ## 1. Local Development Setup
 
 ```bash
-git clone https://github.com/cagritas/jarvis.git
-cd jarvis
+git clone https://github.com/cagritas/bilig.git
+cd bilig
 make setup
 make lint
 make test

@@ -1,14 +1,16 @@
-# J.A.R.V.I.S. — Autonomous Local AI Software Company & Edge Systems Workstation
+# BILIG — Autonomous Local AI Software Company & Edge Systems Workstation
 
-[![CI](https://img.shields.io/github/actions/workflow/status/cagritas/jarvis/ci.yml?branch=main&label=CI&color=00c48c)](https://github.com/cagritas/jarvis/actions/workflows/ci.yml)
-[![Version v6.2.1](https://img.shields.io/badge/Version-v6.2.1-ff1f3d.svg)](CHANGELOG.md)
+[![CI](https://img.shields.io/github/actions/workflow/status/cagritas/bilig/ci.yml?branch=main&label=CI&color=00c48c)](https://github.com/cagritas/bilig/actions/workflows/ci.yml)
+[![Version v7.0.0](https://img.shields.io/badge/Version-v7.0.0-ff1f3d.svg)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-3776AB.svg)](LICENSE)
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB.svg)](https://www.python.org/)
 [![Vulkan 1.4 MoE](https://img.shields.io/badge/Vulkan-1.4%20RADV%20Renoir-AC162C.svg)](infra/brain_stack/systemd/jarvis-llm.service)
 [![OpenGL ES 2.0](https://img.shields.io/badge/Android%20HUD-OpenGL%20ES%202.0%20%40%2061%20FPS-00e5ff.svg)](docs/ANDROID_OPENGL_HUD.md)
 [![PostgreSQL pgvector](https://img.shields.io/badge/Memory-PostgreSQL%2016%20%2B%20pgvector-336791.svg)](brain/memory/schema.sql)
 
-**JARVIS** is a full-stack, zero-cloud-dependency **Autonomous AI Software Company & Local LLM Workstation** that I architected, benchmarked, and built from raw hardware up through kernel optimization, multi-agent orchestration, bi-temporal vector memory, acoustic biometrics, and a custom **61 FPS OpenGL ES 2.0** kiosk interface.
+**BILIG** *(from Old Turkic **Bilig** — "Kutadgu Bilig": wisdom, cognition, and deep knowledge)* is a full-stack, zero-cloud-dependency **Autonomous AI Software Company & Local LLM Workstation** that I architected, benchmarked, and built from raw hardware up through kernel optimization, multi-agent orchestration, bi-temporal vector memory, acoustic biometrics, and a custom **61 FPS OpenGL ES 2.0** kiosk interface.
+
+> **Pure Turkic ASCII Roster:** Alongside **BILIG**, all 7 DevCompany engineering specialists carry 100% pure Old Turkic ASCII callsigns: **`KURGU`** *(Chief Architect)*, **`ETKIN`** *(Backend & API)*, **`OCAK`** *(Systems, DevOps & RAG)*, **`KESKIN`** *(QA & Auto-Fix)*, **`KALKAN`** *(Principal Security Reviewer)*, **`ULAK`** *(Deep Research & Docs)*, and **`ALTAN`** *(Nightly Self-Learning R&D)*.
 
 > **Engineering Goal:** Eliminate cloud AI lock-in by running an autonomous **`Architect -> 2x Parallel Coders -> 1.7B Log Analyst + QA Auto-Fix -> Principal Reviewer -> CEO Merge Gate`** engineering pipeline on a single **32 GB shared-memory AMD Ryzen 7 5825U APU** mounted inside a custom **3D-printed panoramic wall showcase**, with kernel-enforced `bubblewrap` sandboxing (`--unshare-net`) and deterministic hardware telemetry.
 
@@ -17,7 +19,7 @@
 ## Visual Showcase
 
 <p align="center">
-  <img src="docs/images/hud_opengl_alcatel.png" alt="JARVIS Native OpenGL ES 2.0 Android HUD at 61 FPS" width="49%" />
+  <img src="docs/images/hud_opengl_alcatel.png" alt="BILIG Native OpenGL ES 2.0 Android HUD at 61 FPS" width="49%" />
   <img src="docs/images/chassis_01_panoramic.png" alt="Parametric 3D-Printed Panoramic Wall-PC Chassis" width="49%" />
 </p>
 <p align="center">
@@ -34,7 +36,7 @@
 | Domain | Architecture & Implementation | Verified Production Metrics |
 |---|---|---|
 | **Dual-LLM MoE Fleet** | [`Qwen3-Coder-30B-A3B-Instruct (IQ4_XS)`](docs/MODEL_BENCHMARK_REPORT.md) (`:8081`, `--parallel 2 --kv-unified`) + co-resident [`Qwen3-1.7B (Q4_K_M)`](docs/MODEL_BENCHMARK_REPORT.md) (`:8084`) | **`35 / 35` score** across 13 empirical runs · `10.42–11.31 tok/s` (`30B`) + **`173.9 ms` TTFT** / `18.45 tok/s` (`1.7B`) · `19.22 / 24.0 GiB` combined GTT |
-| **7-Agent DevCompany & 60 FPS Office HQ** | [`brain/company/`](brain/company/) (`ATLAS`, `NOVA`, `ORION`, `PULSE`, `SENTINEL`, `VANGUARD`, `NOCTURNE`) + [`/studio` Unified AI OS](docs/STUDIO_AND_MCP.md), [`jarvis-mcp`](brain/mcp/jarvis_mcp_server.py) (`16` tools) & [`workspace_routes.py`](brain/api/workspace_routes.py) | Multi-session Gemini-style chat (`1.7B` auto-titling), Antigravity-style browser IDE + Mac sync, interactive **Cyber-Tech / Pixel** virtual office game, 1-on-1 consult, solo worktree tasks & CEO directives |
+| **7-Agent DevCompany & 60 FPS Office HQ** | [`brain/company/`](brain/company/) (`KURGU`, `ETKIN`, `OCAK`, `KESKIN`, `KALKAN`, `ULAK`, `ALTAN`) + [`/studio` Unified AI OS](docs/STUDIO_AND_MCP.md), [`bilig-mcp`](brain/mcp/jarvis_mcp_server.py) (`16` tools) & [`workspace_routes.py`](brain/api/workspace_routes.py) | Multi-session Gemini-style chat (`1.7B` auto-titling), Antigravity-style browser IDE + Mac sync, interactive **Cyber-Tech / Pixel** virtual office game, 1-on-1 consult, solo worktree tasks & CEO directives |
 | **Multi-User RBAC, Gemini Portal & ZeroTier** | [`brain/security/user_auth.py`](brain/security/user_auth.py) + [`brain/api/auth_routes.py`](brain/api/auth_routes.py) (`PBKDF2-SHA256` + `HMAC-SHA256` `jvs1` tokens) | Self-registration & login, Gemini-style Chat-only view for `user` accounts, full Admin OS + **`👥 Users`** TTFT/`tok/s`/transcript analytics, and anywhere-access via ZeroTier (`~/.config/jarvis/zt_host`) |
 | **AST Code Intelligence** | [`code_intel.py`](brain/company/code_intel.py) + [`code_intel_ops.py`](brain/tools/code_intel_ops.py) (`build_repo_map`, `read_symbol`, `search_code`) | Ranks files by import centrality & slices exact AST symbol ranges to fit large repositories cleanly inside `16K`/slot local KV budgets |
 | **Two-Zone Zero-Trust Sandbox** | [`worktree_sandbox.py`](brain/company/worktree_sandbox.py) + [`bwrap_sandbox.py`](brain/security/bwrap_sandbox.py) + [`policy_engine.py`](brain/security/policy_engine.py) | Isolated `git worktree` + `bwrap --ro-bind / / --unshare-net` during autonomous coding/QA; single **Tier-1 CEO Merge Gate** & **Tier-2 `HMAC-SHA256`** locks |
@@ -71,12 +73,12 @@ flowchart TB
 
 ## Build It Yourself — 15-Minute Software Quickstart
 
-You do **not** need the custom 3D wall case or Android tablet to run JARVIS. All core AI, memory, sandboxing, and multi-agent engineering capabilities run on any Ubuntu/Debian Linux host with `16 GB` or `32 GB+` RAM (or on macOS/Linux in unit-test/API mode):
+You do **not** need the custom 3D wall case or Android tablet to run BILIG. All core AI, memory, sandboxing, and multi-agent engineering capabilities run on any Ubuntu/Debian Linux host with `16 GB` or `32 GB+` RAM (or on macOS/Linux in unit-test/API mode):
 
 ```bash
 # 1. Clone and install core Python brain + dev tools (Ruff, pytest, mypy)
-git clone https://github.com/cagritas/jarvis.git
-cd jarvis
+git clone https://github.com/cagritas/bilig.git
+cd bilig
 make setup
 
 # 2. Configure local environment
@@ -118,7 +120,7 @@ curl -X POST http://127.0.0.1:8000/v1/company/missions/<MISSION_ID>/approve \
   -H "Content-Type: application/json" -d '{"approved":true}'
 ```
 
-For full walkthroughs across `16 GB`, `32 GB`, and `64 GB+` systems, see **[Step-by-Step DIY Build Guide](docs/DIY_BUILD_GUIDE.md)**. Once running, follow **[User & Daily Operations Guide](docs/USER_GUIDE.md)** to chat with JARVIS, operate `/studio`, connect your IDE over MCP, and use the OpenAI gateway.
+For full walkthroughs across `16 GB`, `32 GB`, and `64 GB+` systems, see **[Step-by-Step DIY Build Guide](docs/DIY_BUILD_GUIDE.md)**. Once running, follow **[User & Daily Operations Guide](docs/USER_GUIDE.md)** to chat with BILIG, operate `/studio`, connect your IDE over MCP, and use the OpenAI gateway.
 
 ---
 
@@ -132,7 +134,7 @@ For full walkthroughs across `16 GB`, `32 GB`, and `64 GB+` systems, see **[Step
 │   ├── api/                     # FastAPI server, OpenAI-compatible gateway, SynapseBus WS hub
 │   ├── company/                 # 5-agent DevCompany orchestrator, AST RepoMap, Git Worktree sandbox
 │   ├── core/                    # Deterministic CortexRouter, ExecutiveLoop, Persona, Proprioception
-│   ├── mcp/                     # Standards-compliant stdio MCP server (jarvis-mcp) for IDEs
+│   ├── mcp/                     # Standards-compliant stdio MCP server (bilig-mcp) for IDEs
 │   ├── memory/                  # PostgreSQL 16 + pgvector HNSW schema, bge-m3 embedder, temporal graph
 │   ├── security/                # 3-Tier PolicyEngine, HMAC-SHA256 challenge, bwrap kernel sandbox
 │   ├── studio/                  # Zero-build /studio Web Mission Control UI (missions, diff, memory)
@@ -150,9 +152,9 @@ For full walkthroughs across `16 GB`, `32 GB`, and `64 GB+` systems, see **[Step
 
 ## Technical Documentation Deep-Dives
 
-- **[User & Daily Operations Guide](docs/USER_GUIDE.md)** — How to talk to and operate JARVIS daily across `/studio` (3 tabs), `jarvis-cli`, IDE `jarvis-mcp`, OpenAI `/v1` API, offline voice, and the 61 FPS Android HUD.
+- **[User & Daily Operations Guide](docs/USER_GUIDE.md)** — How to talk to and operate BILIG daily across `/studio` (6 tabs + Guest Chat Portal), `bilig-cli`, IDE `bilig-mcp`, OpenAI `/v1` API, offline voice, and the 61 FPS Android HUD.
 - **[Step-by-Step DIY Build Guide](docs/DIY_BUILD_GUIDE.md)** — Turnkey instructions (`16 GB` / `32 GB` / `64 GB+` hardware tiers, software-only track, Android HUD pairing, voice setup, and optional chassis).
-- **[Studio Web Mission Control, IDE MCP & OpenAI Gateway](docs/STUDIO_AND_MCP.md)** — Browser DevCompany mission dashboard (`/studio`), IDE `stdio` MCP configuration (`jarvis-mcp`), and OpenAI SDK integration.
+- **[Studio Web Mission Control, IDE MCP & OpenAI Gateway](docs/STUDIO_AND_MCP.md)** — Browser DevCompany mission dashboard (`/studio`), IDE `stdio` MCP configuration (`bilig-mcp`), and OpenAI SDK integration.
 - **[Autonomous Local AI Software Company](docs/AI_SOFTWARE_COMPANY.md)** — KV-prefix pinning math, AST centrality `RepoMap`, `--unshare-net` `bubblewrap` + `git worktree` isolation, `Qwen3-1.7B` log compression, and self-learning `engineering_lessons`.
 - **[Architecture & Zero-Trust Design](docs/ARCHITECTURE.md)** — Dual-LLM routing (`local_only`), `SynapseBus`, `bubblewrap` kernel sandboxing, Tier 1/2 Gatekeeper, and bi-temporal knowledge graphs.
 - **[Local LLM Tournament & Stress Benchmark Report](docs/MODEL_BENCHMARK_REPORT.md)** — 13-run empirical evaluation (`Qwen3-Coder-30B-A3B`, `gpt-oss-20b`, `Gemma-4-26B`, `GLM-4.7-Flash`, sidecars), APU shared-PPT discovery, and stress telemetry.

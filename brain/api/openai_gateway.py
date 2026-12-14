@@ -81,7 +81,7 @@ def build_openai_router() -> APIRouter:
         model_ids = [cfg.llm_model_name]
         if cfg.enable_fast_llm:
             model_ids.append(cfg.fast_llm_model_name)
-        model_ids.extend(["jarvis-agent", cfg.embed_model_name])
+        model_ids.extend(["bilig-agent", "jarvis-agent", cfg.embed_model_name])
         return {
             "object": "list",
             "data": [
@@ -89,7 +89,7 @@ def build_openai_router() -> APIRouter:
                     "id": mid,
                     "object": "model",
                     "created": now,
-                    "owned_by": "jarvis-local",
+                    "owned_by": "bilig-local",
                 }
                 for mid in model_ids
             ],
@@ -101,7 +101,7 @@ def build_openai_router() -> APIRouter:
         cfg = runtime.settings
         requested = (body.model or cfg.llm_model_name).strip()
 
-        if requested == "jarvis-agent":
+        if requested in {"bilig-agent", "jarvis-agent"}:
             user_msg = _extract_latest_user_message(body.messages)
             sid = await runtime.hippocampus.ensure_session(None, channel="openai")
             created = int(time.time())
@@ -119,7 +119,7 @@ def build_openai_router() -> APIRouter:
                     "id": cid,
                     "object": "chat.completion",
                     "created": created,
-                    "model": "jarvis-agent",
+                    "model": requested,
                     "choices": [
                         {
                             "index": 0,
@@ -131,7 +131,7 @@ def build_openai_router() -> APIRouter:
                 }
 
             async def _agent_stream() -> AsyncIterator[bytes]:
-                yield _sse_chunk(cid, created, "jarvis-agent", {"role": "assistant", "content": ""})
+                yield _sse_chunk(cid, created, requested, {"role": "assistant", "content": ""})
                 out = await runtime.loop.run_turn(
                     user_message=user_msg,
                     emit=runtime.bus.publish,
@@ -139,8 +139,8 @@ def build_openai_router() -> APIRouter:
                     channel="openai",
                     allow_antigravity=False,
                 )
-                yield _sse_chunk(cid, created, "jarvis-agent", {"content": out.response_text})
-                yield _sse_chunk(cid, created, "jarvis-agent", {}, finish_reason="stop")
+                yield _sse_chunk(cid, created, requested, {"content": out.response_text})
+                yield _sse_chunk(cid, created, requested, {}, finish_reason="stop")
                 yield b"data: [DONE]\n\n"
 
             return StreamingResponse(
@@ -149,7 +149,7 @@ def build_openai_router() -> APIRouter:
                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
             )
 
-        if cfg.enable_fast_llm and requested in {cfg.fast_llm_model_name, "jarvis-fast", "fast"}:
+        if cfg.enable_fast_llm and requested in {cfg.fast_llm_model_name, "bilig-fast", "jarvis-fast", "fast"}:
             upstream_base = cfg.fast_llm_base_url
             resolved_model = cfg.fast_llm_model_name
         else:

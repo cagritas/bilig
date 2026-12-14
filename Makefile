@@ -5,14 +5,14 @@ VENV_DIR ?= .venv
 VENV_BIN := $(VENV_DIR)/bin
 
 help:
-	@echo "J.A.R.V.I.S. — Local AI Workstation & Autonomous DevCompany"
+	@echo "BILIG — Local AI Workstation & Autonomous DevCompany"
 	@echo ""
 	@echo "  make setup            Create local .venv and install brain + dev dependencies"
 	@echo "  make lint             Run Ruff lint checks across brain/"
 	@echo "  make test             Run full pytest suite"
 	@echo "  make download-models  Download default 32GB GGUF fleet (Qwen3-Coder-30B + 1.7B + bge-m3)"
 	@echo "  make docker-up        Start PostgreSQL 16 + pgvector and SearXNG containers"
-	@echo "  make deploy           Sync brain + infra to JARVIS host via deploy_brain.sh"
+	@echo "  make deploy           Sync brain + infra to BILIG host via deploy_brain.sh"
 	@echo "  make bench            Run 7-dimension LLM tournament benchmark script"
 	@echo "  make build-hud        Build 40KB OpenGL ES 2.0 Android HUD APK"
 	@echo "  make studio           Open /studio Web Mission Control authenticated in browser"
@@ -45,7 +45,7 @@ build-hud:
 	./android_hud/build_and_install.sh --build-only
 
 studio:
-	./infra/brain_stack/mac_jarvis_studio.sh
+	./infra/brain_stack/mac_bilig_studio.sh
 
 mcp:
-	@echo "Configure your IDE MCP server command to: $(CURDIR)/infra/brain_stack/mac_jarvis_mcp.sh"
+	@echo "Configure your IDE MCP server command to: $(CURDIR)/infra/brain_stack/mac_bilig_mcp.sh"

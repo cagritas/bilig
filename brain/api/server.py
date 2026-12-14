@@ -215,7 +215,11 @@ def _extract_supplied_token(
     headers: Mapping[str, str],
     query_params: Mapping[str, str],
 ) -> str | None:
-    direct = headers.get("X-Jarvis-Token") or query_params.get("token")
+    direct = (
+        headers.get("X-Bilig-Token")
+        or headers.get("X-Jarvis-Token")
+        or query_params.get("token")
+    )
     if direct:
         return direct
     auth = headers.get("Authorization") or ""
@@ -473,7 +477,7 @@ class BrainRuntime:
                         event_type=SynapseEventType.SYSTEM_LIFECYCLE,
                         payload={
                             "phase": "shutdown",
-                            "message": "JARVIS cekirdegi guvenli kapatiliyor...",
+                            "message": "BILIG cekirdegi guvenli kapatiliyor...",
                         },
                     )
                 )
@@ -543,7 +547,7 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
         finally:
             await runtime.stop()
 
-    app = FastAPI(title=f"JARVIS Brain v{__version__}", version=__version__, lifespan=lifespan)
+    app = FastAPI(title=f"BILIG Brain v{__version__}", version=__version__, lifespan=lifespan)
     app.state.runtime = runtime
 
     @app.middleware("http")
@@ -1378,7 +1382,7 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
                             "ai_mode": cfg.ai_mode,
                             "hybrid_engine": "Antigravity CLI" if cfg.ai_mode == "hybrid" else "100% Local MoE+Fast",
                             "uptime_seconds": tele.get("uptime_seconds"),
-                            "message": "JARVIS Cekirdegi Cevrimici",
+                            "message": "BILIG Cekirdegi Cevrimici",
                         },
                     ).model_dump(mode="json")
                 )

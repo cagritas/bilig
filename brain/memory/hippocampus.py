@@ -1281,6 +1281,8 @@ class Hippocampus:
         }
 
     async def seed_company_agents(self, agents: list[dict[str, Any]]) -> None:
+        from brain.company.agents import LEGACY_AGENT_ALIASES
+
         pool = self._require_pool()
         async with pool.acquire() as conn:
             for a in agents:
@@ -1309,6 +1311,41 @@ class Hippocampus:
                     a.get("model_tier", "qwen3-coder-30b-a3b"),
                     a.get("system_persona", ""),
                 )
+            for old_id, new_id in LEGACY_AGENT_ALIASES.items():
+                old_row = await conn.fetchrow(
+                    "SELECT custom_directive FROM company_agents WHERE agent_id = $1",
+                    old_id,
+                )
+                if old_row:
+                    if old_row["custom_directive"]:
+                        await conn.execute(
+                            """
+                            UPDATE company_agents
+                            SET custom_directive = $2
+                            WHERE agent_id = $1 AND COALESCE(custom_directive, '') = ''
+                            """,
+                            new_id,
+                            old_row["custom_directive"],
+                        )
+                    await conn.execute(
+                        "UPDATE company_agent_events SET agent_id = $2 WHERE agent_id = $1",
+                        old_id,
+                        new_id,
+                    )
+                    await conn.execute(
+                        "UPDATE company_directives SET target_id = $2 WHERE scope = 'agent' AND target_id = $1",
+                        old_id,
+                        new_id,
+                    )
+                    await conn.execute(
+                        "UPDATE sessions SET agent_id = $2 WHERE agent_id = $1",
+                        old_id,
+                        new_id,
+                    )
+                    await conn.execute(
+                        "DELETE FROM company_agents WHERE agent_id = $1",
+                        old_id,
+                    )
 
     async def list_company_agents(self) -> list[dict[str, Any]]:
         pool = self._require_pool()

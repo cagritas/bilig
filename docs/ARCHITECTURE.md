@@ -1,8 +1,8 @@
-# JARVIS Technical Architecture
+# BILIG Technical Architecture
 
 ## 1. Cognitive & Inference Layer (`brain/core/`)
 
-JARVIS splits cognitive workload across two co-resident local Vulkan engines while keeping cloud escalation strictly opt-in (`ai_mode="local_only"` by default).
+BILIG splits cognitive workload across two co-resident local Vulkan engines while keeping cloud escalation strictly opt-in (`ai_mode="local_only"` by default).
 
 ### 3-Gear Deterministic Router ([`cortex_router.py`](../brain/core/cortex_router.py))
 | Gear | Trigger Profile | Active Model | Exposed Tools (`local_only`) |
@@ -47,7 +47,7 @@ Every tool call from the LLM passes through [`PolicyEngine.classify()`](../brain
 [`server.py`](../brain/api/server.py) and [`openai_gateway.py`](../brain/api/openai_gateway.py) expose native REST (`/v1/chat`, `/v1/approvals/{id}`, `/v1/company/projects/{slug}/repo-map`, `/v1/memory/graph`, `/v1/devices/heartbeat`, `/v1/hud/effect`, `/health`), OpenAI-compatible endpoints (`/v1/models`, `/v1/chat/completions`, `/v1/embeddings`), static web shells (`/studio/`, `/hud/`), and WebSocket (`/ws/synapse`).
 - Clients connecting with `?mode=hud` mirror cognitive state and `company.stage` events across sessions without mixing chat transcripts.
 - Non-loopback requests are guarded by CIDR allowlists (`allowed_lan_cidrs`) and constant-time `hmac.compare_digest` verification of `X-Jarvis-Token`, `Authorization: Bearer <token>`, or `?token=` (static UI shells `/studio` and `/hud` load on LAN so the browser can render its auth prompt).
-- [`jarvis-mcp`](../brain/mcp/jarvis_mcp_server.py) wraps these endpoints into a JSON-RPC 2.0 `stdio` MCP server for MacBook IDEs via [`mac_jarvis_mcp.sh`](../infra/brain_stack/mac_jarvis_mcp.sh).
+- [`bilig-mcp`](../brain/mcp/jarvis_mcp_server.py) wraps these endpoints into a JSON-RPC 2.0 `stdio` MCP server for MacBook IDEs via [`mac_bilig_mcp.sh`](../infra/brain_stack/mac_bilig_mcp.sh).
 
 ---
 

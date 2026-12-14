@@ -1,4 +1,4 @@
-"""JARVIS DevCompany Multi-Agent Orchestrator: Architect -> Parallel Coders -> 1.7B Analyst + QA -> Reviewer -> CEO Gate."""
+"""BILIG DevCompany Multi-Agent Orchestrator: KURGU -> ETKIN/OCAK -> KESKIN -> KALKAN -> CEO Gate."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from brain.api.protocol import (
     SynapseEnvelope,
     SynapseEventType,
 )
-from brain.company.agents import DEFAULT_COMPANY_AGENTS, default_agents_map
+from brain.company.agents import DEFAULT_COMPANY_AGENTS, default_agents_map, resolve_agent_id
 from brain.company.code_intel import build_repo_map
 from brain.company.prompts import (
     build_agent_consult_messages,
@@ -188,7 +188,7 @@ class CompanyOrchestrator:
         return [self._local_agents[aid] for aid in order if aid in self._local_agents]
 
     async def get_agent(self, agent_id: str) -> dict[str, Any] | None:
-        aid = agent_id.strip().lower()
+        aid = resolve_agent_id(agent_id)
         if self._hippocampus and hasattr(self._hippocampus, "get_company_agent"):
             try:
                 row = await self._hippocampus.get_company_agent(aid)
@@ -207,7 +207,7 @@ class CompanyOrchestrator:
         status: str | None = None,
         current_task: str | None = None,
     ) -> dict[str, Any] | None:
-        aid = agent_id.strip().lower()
+        aid = resolve_agent_id(agent_id)
         if aid not in self._local_agents:
             return None
         loc = self._local_agents[aid]
@@ -235,7 +235,7 @@ class CompanyOrchestrator:
         return dict(loc)
 
     async def list_agent_events(self, agent_id: str | None = None, limit: int = 40) -> list[dict[str, Any]]:
-        aid = agent_id.strip().lower() if agent_id else None
+        aid = resolve_agent_id(agent_id) if agent_id else None
         if self._hippocampus and hasattr(self._hippocampus, "list_company_agent_events"):
             try:
                 rows = await self._hippocampus.list_company_agent_events(agent_id=aid, limit=limit)
@@ -264,7 +264,7 @@ class CompanyOrchestrator:
         progress: float | None = None,
         stat_increments: dict[str, int] | None = None,
     ) -> None:
-        aid = agent_id.strip().lower()
+        aid = resolve_agent_id(agent_id)
         agent = self._local_agents.get(aid)
         if agent is None:
             return
@@ -762,7 +762,7 @@ class CompanyOrchestrator:
         tasks_by_id = {t.id: t for t in arch_spec.tasks}
 
         async def _execute_task(task: TaskNode, slot_idx: int) -> None:
-            coder_agent = "nova" if slot_idx % 2 == 0 else "orion"
+            coder_agent = "etkin" if slot_idx % 2 == 0 else "ocak"
             async with sem:
                 await self.record_and_emit_agent_activity(
                     coder_agent,
@@ -866,8 +866,8 @@ class CompanyOrchestrator:
                     state="idle",
                     event_type="task_completed",
                     summary=summary,
-                    bubble_text=f"{task.id} tamamlandi -> PULSE",
-                    packet_to="pulse",
+                    bubble_text=f"{task.id} tamamlandi -> KESKIN",
+                    packet_to="keskin",
                     mission_id=mission_id,
                     stat_increments={"tasks_completed": 1},
                 )
@@ -897,7 +897,7 @@ class CompanyOrchestrator:
             await self._set_mission_state(mission_id, status="qa_fixing", qa_rounds=r)
             await self._emit_stage(mission_id, "qa_fixing", f"QA // DOĞRULAMA & OTO-TAMİR (TUR {r}/{max_rounds})")
             await self.record_and_emit_agent_activity(
-                "pulse",
+                "keskin",
                 state="testing",
                 event_type="qa_check",
                 summary=f"bwrap lint/pytest dogrulamasi (Tur {r}/{max_rounds})",
@@ -923,12 +923,12 @@ class CompanyOrchestrator:
                         fix_pattern_tr=prev_diag.fix_hint_tr or f"QA tur {r - 1} duzeltmesiyle cozuldu.",
                     )
                 await self.record_and_emit_agent_activity(
-                    "pulse",
+                    "keskin",
                     state="idle",
                     event_type="qa_passed",
-                    summary=f"QA yesil (Tur {r}) -> SENTINEL denetimine aktarildi",
+                    summary=f"QA yesil (Tur {r}) -> KALKAN denetimine aktarildi",
                     bubble_text="Tum testler gecti!",
-                    packet_to="sentinel",
+                    packet_to="kalkan",
                     mission_id=mission_id,
                     stat_increments={"tasks_completed": 1},
                 )
@@ -968,7 +968,7 @@ class CompanyOrchestrator:
         await self._set_mission_state(mission_id, status="reviewing")
         await self._emit_stage(mission_id, "reviewing", "BAŞ DENETÇİ // KOD & GÜVENLİK İNCELİYOR")
         await self.record_and_emit_agent_activity(
-            "sentinel",
+            "kalkan",
             state="reviewing",
             event_type="review_started",
             summary="Birlesik git diff ve guvenlik sinirlari denetleniyor",
@@ -997,12 +997,12 @@ class CompanyOrchestrator:
         if not approved_eff and verdict.approved:
             verdict = verdict.model_copy(update={"approved": False})
         await self.record_and_emit_agent_activity(
-            "sentinel",
+            "kalkan",
             state="idle",
             event_type="review_completed",
             summary=f"Denetim tamamlandi: {verdict.score}/100 ({'ONAY' if verdict.approved else 'REVIZYON'})",
             bubble_text=f"Skor: {verdict.score}/100",
-            packet_to="ceo_desk" if verdict.approved else "nova",
+            packet_to="ceo_desk" if verdict.approved else "etkin",
             mission_id=mission_id,
             stat_increments={"tasks_completed": 1},
         )
@@ -1029,7 +1029,7 @@ class CompanyOrchestrator:
             )
             await self._emit_stage(mission_id, "architecting", "BAŞ MİMAR // PLANLIYOR")
             await self.record_and_emit_agent_activity(
-                "atlas",
+                "kurgu",
                 state="thinking",
                 event_type="architecting",
                 summary=f"Mimari plan & TaskDAG tasarimi: {mem.title}",
@@ -1062,12 +1062,12 @@ class CompanyOrchestrator:
             arch_spec = ArchitectureSpec.model_validate(extract_json_object(raw_arch))
             topological_task_layers(arch_spec.tasks)  # Validate DAG before dispatching
             await self.record_and_emit_agent_activity(
-                "atlas",
+                "kurgu",
                 state="idle",
                 event_type="architecture_ready",
                 summary=f"DAG hazir ({len(arch_spec.tasks)} gorev): {arch_spec.summary_tr[:140]}",
-                bubble_text=f"{len(arch_spec.tasks)} gorev dagitildi -> NOVA/ORION",
-                packet_to="nova",
+                bubble_text=f"{len(arch_spec.tasks)} gorev dagitildi -> ETKIN/OCAK",
+                packet_to="etkin",
                 mission_id=mission_id,
                 stat_increments={"missions": 1, "tasks_completed": 1},
             )
@@ -1225,12 +1225,12 @@ class CompanyOrchestrator:
             if handle is not None:
                 await self._wt.cleanup_worktree(handle, delete_branch=False)
             await self._set_mission_state(mission_id, status="cancelled")
-            for aid in ("atlas", "nova", "orion", "pulse", "sentinel"):
+            for aid in ("kurgu", "etkin", "ocak", "keskin", "kalkan"):
                 if self._local_agents.get(aid, {}).get("status") != "idle":
                     await self.record_and_emit_agent_activity(aid, state="idle", summary="Gorev iptal edildi", mission_id=mission_id)
             raise
         except Exception as exc:
-            for aid in ("atlas", "nova", "orion", "pulse", "sentinel"):
+            for aid in ("kurgu", "etkin", "ocak", "keskin", "kalkan"):
                 if self._local_agents.get(aid, {}).get("status") != "idle":
                     await self.record_and_emit_agent_activity(aid, state="idle", summary="Gorev hata ile durdu", mission_id=mission_id)
             await self._set_mission_state(mission_id, status="failed", error_message=str(exc)[:2000])
@@ -1374,8 +1374,8 @@ class CompanyOrchestrator:
         target_files: list[str] | None = None,
     ) -> None:
         handle: WorktreeHandle | None = None
-        aid = agent_id.strip().lower()
-        agent = (await self.get_agent(aid)) or self._local_agents["nova"]
+        aid = resolve_agent_id(agent_id)
+        agent = (await self.get_agent(aid)) or self._local_agents["etkin"]
         try:
             mem = self._missions[mission_id]
             repo_path = Path(proj["repo_path"])

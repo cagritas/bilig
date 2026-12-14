@@ -376,7 +376,7 @@ export class WorkspaceView {
   async dispatchWorktreeTask() {
     const prompt = this.elAgentPrompt?.value.trim();
     if (!prompt || !this.activeSlug) return;
-    const agentId = this.elAgentSelect?.value || "nova";
+    const agentId = this.elAgentSelect?.value || "etkin";
     const activeTab = this.openTabs.find((t) => t.path === this.activeTabPath);
     this.agentMessages.push({
       role: "user",

@@ -1,4 +1,4 @@
-"""KV-cache-friendly shared-prefix prompts for JARVIS DevCompany roles."""
+"""KV-cache-friendly shared-prefix prompts for BILIG DevCompany roles."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from typing import Any
 from brain.company.specs import ArchitectureSpec, ReviewIssue, TaskNode
 
 _COMPANY_SYSTEM_CONSTITUTION = (
-    "Sen JARVIS Yerel Yapay Zeka Yazilim Sirketi'nin bir uyesisin. "
+    "Sen BILIG Yerel Yapay Zeka Yazilim Sirketi'nin bir uyesisin. "
     "Calisma kurallari:\n"
     "1. Asla hayali dosya yolu veya var olmayan sembol uydurma; sadece verilen RepoMap ve kod icerigine dayan.\n"
     "2. Kod uretiminde temiz tip ipuclari (type hints), eksik olmayacak tam mantik ve birim testler yaz.\n"

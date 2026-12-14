@@ -1,4 +1,4 @@
-"""Agentic IDE Workspace REST routes (/v1/workspace/*) for JARVIS Studio."""
+"""Agentic IDE Workspace REST routes (/v1/workspace/*) for BILIG Studio."""
 
 from __future__ import annotations
 
@@ -51,7 +51,7 @@ _ALLOWED_GIT_URL_RE = re.compile(r"^(https?://[^\s;&|`$]+|ssh://[^\s;&|`$]+|git@
 
 
 class WorkspaceImportRequest(BaseModel):
-    """Register an existing local directory or clone a git repository into JARVIS workspaces."""
+    """Register an existing local directory or clone a git repository into BILIG workspaces."""
 
     slug: str = Field(min_length=1, max_length=64, pattern=r"^[a-zA-Z0-9_-]+$")
     repo_path: str | None = None
@@ -74,7 +74,7 @@ class WorkspaceAgentTaskRequest(BaseModel):
     title: str | None = None
     active_file: str | None = None
     selection: str | None = None
-    agent_id: str = "nova"
+    agent_id: str = "etkin"
     target_files: list[str] = Field(default_factory=list)
     background: bool = True
 

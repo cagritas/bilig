@@ -1,6 +1,6 @@
 {
-  "name": "JARVIS Unified AI OS",
-  "short_name": "JARVIS Studio",
+  "name": "BILIG Studio Mission Control",
+  "short_name": "BILIG",
   "description": "Autonomous Local AI Software Company, Agentic IDE Workspace & Gemini-Style Local Workstation OS",
   "start_url": "/studio/",
   "scope": "/studio/",

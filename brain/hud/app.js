@@ -1,4 +1,4 @@
-/* JARVIS Full-Screen Crimson Neural Core HUD: Circuits + 3D Sphere + Plasma Membrane + Lifecycle FX */
+/* BILIG Full-Screen Crimson Neural Core HUD: Circuits + 3D Sphere + Plasma Membrane + Lifecycle FX */
 (() => {
   const params = new URLSearchParams(window.location.search);
   const token = params.get("token") || "";
@@ -259,7 +259,7 @@
       "[01/04] VULKAN 1.4 RENOIR :: 24.0 GiB GTT ATEŞLENİYOR",
       "[02/04] QWEN3-30B-A3B UD-Q3_K_XL :: NÖRAL MATRİS SENKRON",
       "[03/04] ANTIGRAVITY CLI GEMINI 4 PRO :: HİBRİT KÖPRÜ AKTİF",
-      "[ONLINE] J.A.R.V.I.S. SİSTEMİ HAZIR — HOŞ GELDİN ÇAĞRI",
+      "[ONLINE] B.I.L.I.G. SİSTEMİ HAZIR — HOŞ GELDİN",
     ];
     steps.forEach((msg, idx) => {
       bootTimers.push(
@@ -285,7 +285,7 @@
     setTimeout(() => {
       if (!inStandby) return;
       standbyTitle.textContent = titleTxt;
-      standbySub.textContent = "JARVIS bilgisayarı açıldığında otomatik ateşlenecek";
+      standbySub.textContent = "BILIG bilgisayarı açıldığında otomatik ateşlenecek";
       standbyOverlay.classList.remove("hidden");
       setVisualState("standby", "BEKLEMEDE");
       sleepDisplay(0.06);
