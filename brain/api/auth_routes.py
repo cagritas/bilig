@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import hmac
 import uuid
 from typing import Any, Literal
+from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -15,6 +17,7 @@ class AuthRegisterRequest(BaseModel):
     username: str = Field(min_length=3, max_length=32)
     password: str = Field(min_length=4, max_length=128)
     display_name: str = ""
+    invite_code: str = Field(default="", max_length=128)
 
 
 class AuthLoginRequest(BaseModel):
@@ -22,6 +25,7 @@ class AuthLoginRequest(BaseModel):
 
     username: str = Field(min_length=1, max_length=64)
     password: str = Field(min_length=1, max_length=128)
+    invite_code: str = Field(default="", max_length=128)
 
 
 class UserPrefsPatchRequest(BaseModel):
@@ -71,6 +75,54 @@ def _require_authenticated_user(request: Request) -> dict[str, Any]:
     return principal
 
 
+def _verify_invite_code(runtime: Any, supplied: str) -> bool:
+    expected = (getattr(runtime, "invite_key", "") or "").strip()
+    candidate = (supplied or "").strip()
+    if not expected or not candidate:
+        return False
+    return hmac.compare_digest(candidate, expected)
+
+
+def _enforce_auth_rate_limit(runtime: Any, request: Request, action: str) -> str:
+    effective_ip = (
+        getattr(request.state, "effective_ip", None)
+        or (request.client.host if request.client else None)
+        or "unknown"
+    )
+    limiter = getattr(runtime, "auth_limiter", None)
+    if limiter is not None:
+        allowed, retry_after = limiter.check_and_consume(f"{action}:{effective_ip}")
+        if not allowed:
+            raise HTTPException(
+                status_code=429,
+                detail=f"Cok fazla kimlik dogrulama denemesi. {retry_after} sn sonra tekrar deneyin.",
+                headers={"Retry-After": str(retry_after)},
+            )
+    return effective_ip
+
+
+def _build_invite_snapshot(runtime: Any, request: Request | None = None) -> dict[str, Any]:
+    base = (runtime.settings.public_base_url or "").strip().rstrip("/")
+    if not base and request is not None:
+        proto = (request.headers.get("X-Forwarded-Proto") or request.url.scheme or "https").split(",")[0].strip()
+        host = (request.headers.get("Host") or "").strip()
+        if host:
+            base = f"{proto}://{host}"
+    key = runtime.invite_key
+    pairing_uri = (
+        f"bilig://connect?url={quote(base, safe='')}&invite={quote(key, safe='')}"
+        if base
+        else f"bilig://connect?invite={quote(key, safe='')}"
+    )
+    return {
+        "invite_key": key,
+        "public_base_url": base,
+        "pairing_uri": pairing_uri,
+        "require_invite_for_registration": bool(runtime.settings.require_invite_for_registration),
+        "require_invite_for_tunnel_login": bool(runtime.settings.require_invite_for_tunnel_login),
+    }
+
+
 def build_auth_router() -> APIRouter:
     """Build FastAPI router for user auth, preferences, and admin user analytics."""
     router = APIRouter(tags=["Auth & Users"])
@@ -78,15 +130,36 @@ def build_auth_router() -> APIRouter:
     @router.get("/v1/auth/status")
     async def auth_status(request: Request) -> dict[str, Any]:
         runtime = request.app.state.runtime
+        is_proxied = bool(getattr(request.state, "is_proxied", False))
+        invite_req = (
+            bool(runtime.settings.require_invite_for_registration)
+            if is_proxied
+            else bool(runtime.settings.require_invite_on_lan)
+        )
         return {
             "has_admin": await runtime.auth.has_any_admin(),
             "allow_registration": bool(runtime.settings.allow_user_registration),
+            "invite_required_for_registration": invite_req,
+            "tunnel_invite_required": bool(runtime.settings.require_invite_for_tunnel_login),
+            "instance_name": runtime.settings.instance_name,
             "version": runtime.public_settings_dict()["version"],
         }
 
     @router.post("/v1/auth/register")
     async def auth_register(request: Request, req: AuthRegisterRequest) -> dict[str, Any]:
         runtime = request.app.state.runtime
+        _enforce_auth_rate_limit(runtime, request, "register")
+        is_proxied = bool(getattr(request.state, "is_proxied", False))
+        has_admin = await runtime.auth.has_any_admin()
+        must_verify_invite = (
+            (is_proxied and bool(runtime.settings.require_invite_for_registration))
+            or (has_admin and bool(runtime.settings.require_invite_on_lan))
+        )
+        if must_verify_invite and not _verify_invite_code(runtime, req.invite_code):
+            raise HTTPException(
+                status_code=403,
+                detail="Gecersiz veya eksik Sunucu Davet Anahtari (Invite Key).",
+            )
         try:
             return await runtime.auth.register_user(
                 username=req.username,
@@ -104,9 +177,19 @@ def build_auth_router() -> APIRouter:
     @router.post("/v1/auth/login")
     async def auth_login(request: Request, req: AuthLoginRequest) -> dict[str, Any]:
         runtime = request.app.state.runtime
+        effective_ip = _enforce_auth_rate_limit(runtime, request, "login")
+        is_proxied = bool(getattr(request.state, "is_proxied", False))
+        if is_proxied and runtime.settings.require_invite_for_tunnel_login:
+            if not _verify_invite_code(runtime, req.invite_code):
+                raise HTTPException(
+                    status_code=403,
+                    detail="Tunel uzerinden giris icin gecerli Sunucu Davet Anahtari (Invite Key) gerekir.",
+                )
         res = await runtime.auth.authenticate(req.username, req.password)
         if res is None:
             raise HTTPException(status_code=401, detail="Kullanici adi veya sifre hatali (ya da hesap askida).")
+        if getattr(runtime, "auth_limiter", None) is not None:
+            runtime.auth_limiter.reset(f"login:{effective_ip}")
         return res
 
     @router.get("/v1/auth/me")
@@ -160,6 +243,35 @@ def build_auth_router() -> APIRouter:
         if uid:
             await request.app.state.runtime.auth.logout_user(uid)
         return {"status": "logged_out"}
+
+    @router.delete("/v1/auth/me")
+    async def auth_delete_me(request: Request) -> dict[str, Any]:
+        """Self-service account deletion endpoint (App Store Guideline 5.1.1(v))."""
+        principal = _require_authenticated_user(request)
+        uid = principal.get("user_id")
+        if not uid:
+            raise HTTPException(status_code=400, detail="Sistem anahtari hesabi silinemez.")
+        try:
+            deleted = await request.app.state.runtime.auth.delete_own_account(uid)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if not deleted:
+            raise HTTPException(status_code=404, detail="Kullanici bulunamadi.")
+        return {"deleted": True, "user_id": uid}
+
+    @router.get("/v1/admin/invite")
+    async def admin_get_invite(request: Request) -> dict[str, Any]:
+        _require_admin(request)
+        return _build_invite_snapshot(request.app.state.runtime, request)
+
+    @router.post("/v1/admin/invite/rotate")
+    async def admin_rotate_invite(request: Request) -> dict[str, Any]:
+        _require_admin(request)
+        runtime = request.app.state.runtime
+        runtime.rotate_invite_key()
+        snap = _build_invite_snapshot(runtime, request)
+        snap["rotated"] = True
+        return snap
 
     # --- Admin-Only User Management & Performance Analytics ---
 

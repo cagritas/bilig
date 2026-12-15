@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import secrets
 from functools import lru_cache
 from pathlib import Path
 
@@ -110,6 +111,17 @@ class BrainSettings(BaseSettings):
     # Phase 8 (v6.2.0): Multi-User Registration & RBAC Portal
     allow_user_registration: bool = True
 
+    # Phase 9 (v8.0.0): Public Showcase Portal, Zero-Trust Cloudflare Tunnel & Mobile BYOS
+    instance_name: str = "BILIG Sovereign AI"
+    invite_key_path: Path = Path("/opt/jarvis/.invite_key")
+    public_tunnel_enabled: bool = True
+    allowed_public_hosts: tuple[str, ...] = Field(default=())
+    public_base_url: str = ""
+    require_invite_for_registration: bool = True
+    require_invite_on_lan: bool = False
+    require_invite_for_tunnel_login: bool = False
+    auth_rate_limit_per_minute: int = 12
+
 
 def ensure_hmac_secret(secret_path: Path) -> bytes:
     """Load or create a persistent 32-byte HMAC secret with 0600 permissions."""
@@ -142,6 +154,38 @@ def ensure_hud_token(token_path: Path) -> str:
         return token
     except OSError:
         return token
+
+
+def _new_invite_key() -> str:
+    return f"blg-{secrets.token_urlsafe(12)}"
+
+
+def ensure_invite_key(invite_path: Path) -> str:
+    """Load or create a persistent Server Invite Key (blg-...) with 0600 permissions."""
+    if invite_path.exists():
+        raw = invite_path.read_text(encoding="utf-8").strip()
+        if len(raw) >= 12:
+            return raw
+    key = _new_invite_key()
+    try:
+        invite_path.parent.mkdir(parents=True, exist_ok=True)
+        invite_path.write_text(key + "\n", encoding="utf-8")
+        os.chmod(invite_path, 0o600)
+        return key
+    except OSError:
+        return key
+
+
+def rotate_invite_key(invite_path: Path) -> str:
+    """Generate and persist a fresh Server Invite Key with 0600 permissions."""
+    key = _new_invite_key()
+    try:
+        invite_path.parent.mkdir(parents=True, exist_ok=True)
+        invite_path.write_text(key + "\n", encoding="utf-8")
+        os.chmod(invite_path, 0o600)
+    except OSError:
+        pass
+    return key
 
 
 @lru_cache(maxsize=1)

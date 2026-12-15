@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bilig-brain"
-version = "7.0.0"
+version = "8.0.0"
 description = "BILIG — Autonomous Local AI OS & 7-Agent Virtual Software Company (Qwen3-Coder-30B-A3B + Qwen3-1.7B + Zero-Trust Gatekeeper + Temporal pgvector Hippocampus)"
 requires-python = ">=3.11"
 dependencies = [

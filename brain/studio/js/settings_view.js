@@ -86,6 +86,9 @@ export class SettingsView {
     });
 
     document.getElementById("btn-test-connection")?.addEventListener("click", () => this.refreshConnectionHealth());
+    document.getElementById("btn-copy-invite-key")?.addEventListener("click", () => this.copyInviteValue("invite_key"));
+    document.getElementById("btn-copy-pairing-uri")?.addEventListener("click", () => this.copyInviteValue("pairing_uri"));
+    document.getElementById("btn-rotate-invite-key")?.addEventListener("click", () => this.rotateInviteKey());
     document.getElementById("btn-reset-ui-prefs")?.addEventListener("click", () => {
       this.prefs = resetUiPrefs();
       this.syncUiFromPrefs();
@@ -134,7 +137,11 @@ export class SettingsView {
 
   async onTabActivated() {
     this.syncUiFromPrefs();
-    await Promise.all([this.loadBackendSettings(), this.refreshConnectionHealth()]);
+    await Promise.all([
+      this.loadBackendSettings(),
+      this.refreshConnectionHealth(),
+      this.loadInviteInfo(),
+    ]);
   }
 
   async loadBackendSettings() {
@@ -151,11 +158,20 @@ export class SettingsView {
       setVal("be-qa-rounds", s.company_max_qa_rounds);
       setVal("be-review-score", s.company_min_review_score);
       setVal("be-nightly-temp", s.nightly_max_cpu_temp_c);
+      setVal("be-public-base-url", s.public_base_url || "");
       const nEl = document.getElementById("be-enable-nightly");
       if (nEl) nEl.checked = Boolean(s.enable_nightly_rnd);
       const regEl = document.getElementById("be-allow-registration");
       if (regEl && s.allow_user_registration !== undefined) {
         regEl.checked = Boolean(s.allow_user_registration);
+      }
+      const invReg = document.getElementById("be-require-invite-reg");
+      if (invReg && s.require_invite_for_registration !== undefined) {
+        invReg.checked = Boolean(s.require_invite_for_registration);
+      }
+      const invTun = document.getElementById("be-require-invite-tunnel");
+      if (invTun && s.require_invite_for_tunnel_login !== undefined) {
+        invTun.checked = Boolean(s.require_invite_for_tunnel_login);
       }
     } catch {
       // Offline / awaiting LAN token
@@ -172,14 +188,64 @@ export class SettingsView {
       nightly_max_cpu_temp_c: Number(document.getElementById("be-nightly-temp")?.value || 58),
       enable_nightly_rnd: Boolean(document.getElementById("be-enable-nightly")?.checked),
       allow_user_registration: Boolean(document.getElementById("be-allow-registration")?.checked ?? true),
+      require_invite_for_registration: Boolean(document.getElementById("be-require-invite-reg")?.checked ?? true),
+      require_invite_for_tunnel_login: Boolean(document.getElementById("be-require-invite-tunnel")?.checked),
+      public_base_url: (document.getElementById("be-public-base-url")?.value || "").trim(),
     };
     try {
       await this.ctx.api("/v1/settings", { method: "PATCH", body: payload });
+      await this.loadInviteInfo();
       playUiSfx("chime");
       this.ctx.toast(
         this.prefs.lang === "en" ? "Backend runtime settings saved live!" : "Sunucu çalışma ayarları canlı güncellendi!",
         "info"
       );
+    } catch (err) {
+      this.ctx.toast(err.message, "error");
+    }
+  }
+
+  async loadInviteInfo() {
+    try {
+      const data = await this.ctx.api("/v1/admin/invite");
+      this._inviteCache = data;
+      const el = document.getElementById("set-invite-key-masked");
+      if (el && data.invite_key) {
+        const k = data.invite_key;
+        el.textContent = `${k.slice(0, 7)}...${k.slice(-4)}`;
+      }
+    } catch {
+      // Non-admin or unauthenticated
+    }
+  }
+
+  async copyInviteValue(field) {
+    if (!this._inviteCache) await this.loadInviteInfo();
+    const val = this._inviteCache?.[field];
+    if (!val) {
+      this.ctx.toast("Davet bilgisi henüz yüklenmedi.", "error");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(val);
+      playUiSfx("chime");
+      this.ctx.toast(field === "pairing_uri" ? "bilig:// eşleştirme bağlantısı kopyalandı!" : "Davet anahtarı kopyalandı!", "info");
+    } catch (err) {
+      this.ctx.toast(err.message || "Kopyalama başarısız.", "error");
+    }
+  }
+
+  async rotateInviteKey() {
+    try {
+      const data = await this.ctx.api("/v1/admin/invite/rotate", { method: "POST" });
+      this._inviteCache = data;
+      const el = document.getElementById("set-invite-key-masked");
+      if (el && data.invite_key) {
+        const k = data.invite_key;
+        el.textContent = `${k.slice(0, 7)}...${k.slice(-4)}`;
+      }
+      playUiSfx("chime");
+      this.ctx.toast("Sunucu Davet Anahtarı yenilendi!", "info");
     } catch (err) {
       this.ctx.toast(err.message, "error");
     }

@@ -1,7 +1,7 @@
 # BILIG — Autonomous Local AI Software Company & Edge Systems Workstation
 
 [![CI](https://img.shields.io/github/actions/workflow/status/cagritas/bilig/ci.yml?branch=main&label=CI&color=00c48c)](https://github.com/cagritas/bilig/actions/workflows/ci.yml)
-[![Version v7.0.0](https://img.shields.io/badge/Version-v7.0.0-ff1f3d.svg)](CHANGELOG.md)
+[![Version v8.0.0](https://img.shields.io/badge/Version-v8.0.0-ff1f3d.svg)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-3776AB.svg)](LICENSE)
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB.svg)](https://www.python.org/)
 [![Vulkan 1.4 MoE](https://img.shields.io/badge/Vulkan-1.4%20RADV%20Renoir-AC162C.svg)](infra/brain_stack/systemd/jarvis-llm.service)
@@ -38,6 +38,7 @@
 | **Dual-LLM MoE Fleet** | [`Qwen3-Coder-30B-A3B-Instruct (IQ4_XS)`](docs/MODEL_BENCHMARK_REPORT.md) (`:8081`, `--parallel 2 --kv-unified`) + co-resident [`Qwen3-1.7B (Q4_K_M)`](docs/MODEL_BENCHMARK_REPORT.md) (`:8084`) | **`35 / 35` score** across 13 empirical runs · `10.42–11.31 tok/s` (`30B`) + **`173.9 ms` TTFT** / `18.45 tok/s` (`1.7B`) · `19.22 / 24.0 GiB` combined GTT |
 | **7-Agent DevCompany & 60 FPS Office HQ** | [`brain/company/`](brain/company/) (`KURGU`, `ETKIN`, `OCAK`, `KESKIN`, `KALKAN`, `ULAK`, `ALTAN`) + [`/studio` Unified AI OS](docs/STUDIO_AND_MCP.md), [`bilig-mcp`](brain/mcp/jarvis_mcp_server.py) (`16` tools) & [`workspace_routes.py`](brain/api/workspace_routes.py) | Multi-session Gemini-style chat (`1.7B` auto-titling), Antigravity-style browser IDE + Mac sync, interactive **Cyber-Tech / Pixel** virtual office game, 1-on-1 consult, solo worktree tasks & CEO directives |
 | **Multi-User RBAC, Gemini Portal & ZeroTier** | [`brain/security/user_auth.py`](brain/security/user_auth.py) + [`brain/api/auth_routes.py`](brain/api/auth_routes.py) (`PBKDF2-SHA256` + `HMAC-SHA256` `jvs1` tokens) | Self-registration & login, Gemini-style Chat-only view for `user` accounts, full Admin OS + **`👥 Users`** TTFT/`tok/s`/transcript analytics, and anywhere-access via ZeroTier (`~/.config/jarvis/zt_host`) |
+| **Public Showcase, Zero-Trust Tunnel & BYOS App** | [`brain/showcase/`](brain/showcase/) + [`mobile/`](mobile/) (`Flutter` iOS/macOS/Android `run.cagri.bilig`) + [`setup_cloudflare_tunnel.sh`](infra/brain_stack/setup_cloudflare_tunnel.sh) | Bilingual Open-Source Showcase Portal at `GET /`, proxy-aware Invite Key (`blg-...`) Zero-Trust Guard hiding `/studio` & `/hud`, Keychain/Keystore BYOS mobile & desktop client, **Demo Mode**, and self-service `DELETE /v1/auth/me` |
 | **AST Code Intelligence** | [`code_intel.py`](brain/company/code_intel.py) + [`code_intel_ops.py`](brain/tools/code_intel_ops.py) (`build_repo_map`, `read_symbol`, `search_code`) | Ranks files by import centrality & slices exact AST symbol ranges to fit large repositories cleanly inside `16K`/slot local KV budgets |
 | **Two-Zone Zero-Trust Sandbox** | [`worktree_sandbox.py`](brain/company/worktree_sandbox.py) + [`bwrap_sandbox.py`](brain/security/bwrap_sandbox.py) + [`policy_engine.py`](brain/security/policy_engine.py) | Isolated `git worktree` + `bwrap --ro-bind / / --unshare-net` during autonomous coding/QA; single **Tier-1 CEO Merge Gate** & **Tier-2 `HMAC-SHA256`** locks |
 | **3-Layer Temporal Memory** | [`PostgreSQL 16 + pgvector`](brain/memory/schema.sql) HNSW + local `bge-m3-Q8_0` (`1024-dim`, `:8083`) | Bi-temporal facts (`valid_from` / `superseded_by`), `knowledge_cache`, `procedural_playbooks`, and self-learning **`engineering_lessons`** |
@@ -143,6 +144,7 @@ For full walkthroughs across `16 GB`, `32 GB`, and `64 GB+` systems, see **[Step
 │   ├── hud/                     # Browser fallback HUD assets (/hud/)
 │   └── tests/                   # 35+ unit, sandbox, orchestrator & repo-integrity tests (pytest)
 ├── android_hud/                 # Pure Native OpenGL ES 2.0 Android Kiosk APK (40 KB, minSdk 21)
+├── mobile/                      # Cross-Platform Flutter iOS/macOS/Android BYOS App (run.cagri.bilig)
 ├── hardware/                    # Single clean CAD/STL/STEP/DXF source + DIY build BOM & guide
 ├── infra/                       # OS bootstrap, Vulkan llama.cpp builder, GGUF downloader & systemd units
 └── docs/                        # Deep-dive technical docs, benchmarks & curated architecture renders
@@ -153,6 +155,7 @@ For full walkthroughs across `16 GB`, `32 GB`, and `64 GB+` systems, see **[Step
 ## Technical Documentation Deep-Dives
 
 - **[User & Daily Operations Guide](docs/USER_GUIDE.md)** — How to talk to and operate BILIG daily across `/studio` (6 tabs + Guest Chat Portal), `bilig-cli`, IDE `bilig-mcp`, OpenAI `/v1` API, offline voice, and the 61 FPS Android HUD.
+- **[Cloudflare Zero-Trust Tunnel, Showcase Portal & Mobile BYOS App](docs/CLOUDFLARE_AND_MOBILE_APP.md)** — Parameterized Cloudflare Tunnel installer, Invite Key security, `bilig://connect` pairing, and building the Flutter iOS/macOS/Android app.
 - **[Step-by-Step DIY Build Guide](docs/DIY_BUILD_GUIDE.md)** — Turnkey instructions (`16 GB` / `32 GB` / `64 GB+` hardware tiers, software-only track, Android HUD pairing, voice setup, and optional chassis).
 - **[Studio Web Mission Control, IDE MCP & OpenAI Gateway](docs/STUDIO_AND_MCP.md)** — Browser DevCompany mission dashboard (`/studio`), IDE `stdio` MCP configuration (`bilig-mcp`), and OpenAI SDK integration.
 - **[Autonomous Local AI Software Company](docs/AI_SOFTWARE_COMPANY.md)** — KV-prefix pinning math, AST centrality `RepoMap`, `--unshare-net` `bubblewrap` + `git worktree` isolation, `Qwen3-1.7B` log compression, and self-learning `engineering_lessons`.

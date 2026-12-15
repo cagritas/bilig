@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BİLİĞ — Sovereign Open-Source AI OS & Multi-Agent Studio</title>
+  <link rel="stylesheet" href="/showcase/style.css" />
+</head>
+<body>
+  <div class="grid-bg"></div>
+
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a href="/" class="brand">
+        <span class="brand-orb"></span>
+        <span class="brand-title">BİLİĞ</span>
+        <span class="brand-tag" id="core-version">v8.0.0</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#architecture" data-i18n="nav_arch">Mimari</a>
+        <a href="#agents" data-i18n="nav_agents">7 Uzman Ajan</a>
+        <a href="#quickstart" data-i18n="nav_deploy">Kurulum</a>
+        <a href="https://github.com/cagritas/bilig" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+      <div class="nav-actions">
+        <button type="button" class="lang-pill" id="btn-lang-toggle">EN</button>
+        <button type="button" class="btn btn-primary" data-open-connect data-i18n="cta_mobile">Uygulama ile Bağlan</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <div>
+        <div class="status-chip">
+          <span class="status-dot"></span>
+          <span id="live-status-text">Açık Kaynak Çekirdek</span>
+        </div>
+        <h1>
+          <span data-i18n="hero_title_1">Tamamen Yerel. </span>
+          <span data-i18n="hero_title_2">Egemen Yapay Zeka Stüdyosu.</span>
+        </h1>
+        <p class="hero-desc" data-i18n="hero_desc">
+          BİLİĞ, AMD/Linux veya yerel sunucunuzda Qwen3-Coder 30B + Qwen3-1.7B + PostgreSQL pgvector hafızayı birleştiren, 7 Öztürkçe uzman ajanlı sanal yazılım şirketi ve zero-trust BYOS iOS/macOS/Android uygulaması sunan açık kaynak AI çekirdeğidir.
+        </p>
+        <div class="hero-cta">
+          <button type="button" class="btn btn-primary" data-open-connect data-i18n="cta_mobile">Uygulama ile Bağlan (BYOS)</button>
+          <a class="btn btn-ghost" href="https://github.com/cagritas/bilig" target="_blank" rel="noopener" data-i18n="cta_github">GitHub'da İncele</a>
+          <a class="btn btn-cyan" href="https://huggingface.co/cagritas" target="_blank" rel="noopener" data-i18n="cta_hf">HuggingFace Modeller</a>
+        </div>
+        <div class="metrics-row">
+          <div class="metric-box">
+            <div class="metric-val">30B + 1.7B</div>
+            <div class="metric-lbl" data-i18n="m1_lbl">Dual-Gear Yerel LLM</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-val">7 Ajan</div>
+            <div class="metric-lbl" data-i18n="m2_lbl">Öztürkçe Uzman Kadro</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-val">Zero-Trust</div>
+            <div class="metric-lbl" data-i18n="m3_lbl">Zero-Trust Koruma</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="core-panel">
+        <canvas id="neural-canvas"></canvas>
+        <div class="core-caption">
+          <span id="core-instance">BILIG Sovereign AI</span>
+          <span>BYOS · Flutter + FastAPI</span>
+        </div>
+      </div>
+    </section>
+
+    <section id="architecture">
+      <div class="sec-hdr">
+        <div class="sec-kicker" data-i18n="arch_kicker">Sovereign Stack</div>
+        <h2 class="sec-title" data-i18n="arch_title">Genel Vitrin + Korumalı API Mimarisi</h2>
+        <p class="sec-sub" data-i18n="arch_sub">
+          Bu alan adı açık kaynak projeyi sergiler; yönetim paneli tünel üzerinden gizlidir ve LLM çekirdeği yalnızca Davet Anahtarı + PBKDF2 oturumuna sahip uygulamalara açılır.
+        </p>
+      </div>
+      <div class="grid-3">
+        <div class="card">
+          <span class="card-badge">DUAL-GEAR INFERENCE</span>
+          <h3>Qwen3-Coder 30B + Qwen3-1.7B</h3>
+          <p>Hızlı sorular milisaniyeler içinde 1.7B vitesten akar; kodlama, mimari ve derin analiz görevleri otomatik olarak 30B MoE çekirdeğe yükselir.</p>
+        </div>
+        <div class="card">
+          <span class="card-badge">HIPPOCAMPUS RAG</span>
+          <h3>PostgreSQL + pgvector + bge-m3</h3>
+          <p>Uzun dönem konuşma hafızası, semantik önbellek, prosedürel playbook ve çapraz kullanıcı izolasyonu tek lokal veritabanında yaşar.</p>
+        </div>
+        <div class="card">
+          <span class="card-badge">ZERO-TRUST TUNNEL</span>
+          <h3>Invite Key + Proxy Guard</h3>
+          <p>Proxy başlıkları doğrulandığında loopback ayrıcalığı sıfırlanır; tüm API ve WebSocket bağlantıları imzalı jvs1 token ve Davet Anahtarı gerektirir.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="agents">
+      <div class="sec-hdr">
+        <div class="sec-kicker" data-i18n="agents_kicker">Sanal Yazılım Şirketi</div>
+        <h2 class="sec-title" data-i18n="agents_title">7 Öztürkçe Uzman Yapay Zeka Kadrosu</h2>
+        <p class="sec-sub" data-i18n="agents_sub">
+          İzole git worktree'leri üzerinde paralel kodlama, zorunlu QA onarımı ve yönetici Merge onayı ile otonom geliştirme.
+        </p>
+      </div>
+      <div class="grid-4" id="agents-grid"></div>
+    </section>
+
+    <section id="quickstart">
+      <div class="sec-hdr">
+        <div class="sec-kicker" data-i18n="deploy_kicker">Self-Host & BYOS</div>
+        <h2 class="sec-title" data-i18n="deploy_title">Kendi Sunucuna 3 Dakikada Kur</h2>
+        <p class="sec-sub" data-i18n="deploy_sub">
+          Depoyu klonla, GPU/APU çekirdeğini ayağa kaldır, Cloudflare Tunnel'ını bağla ve iOS/macOS/Android uygulamasını kendi sunucu adresine yönlendir.
+        </p>
+      </div>
+      <div class="terminal">
+        <div class="terminal-hdr">
+          <span>bash — Self-Host Quickstart</span>
+          <button type="button" class="btn btn-ghost" style="padding:4px 10px;font-size:12px" id="btn-copy-quickstart" data-i18n="btn_copy">Kopyala</button>
+        </div>
+        <pre id="quickstart-code">git clone https://github.com/cagritas/bilig.git && cd bilig
+pip install -e brain/
+uvicorn brain.api.server:create_app --factory --host 0.0.0.0 --port 8000
+
+# Optional Zero-Trust Cloudflare Tunnel:
+./infra/brain_stack/setup_cloudflare_tunnel.sh bilig.example.com
+
+# Flutter iOS / macOS / Android BYOS App:
+cd mobile && flutter run</pre>
+      </div>
+    </section>
+
+    <footer>
+      <span>BİLİĞ Sovereign AI · MIT Open Source License</span>
+      <span>GitHub: github.com/cagritas/bilig · HuggingFace: huggingface.co/cagritas</span>
+    </footer>
+  </main>
+
+  <div class="modal-backdrop hidden" id="connect-modal">
+    <div class="modal-card">
+      <div class="modal-hdr">
+        <h3 data-i18n="modal_title">BİLİĞ Uygulamasını Bu Sunucuya Bağla</h3>
+        <button type="button" class="close-btn" id="btn-close-modal">×</button>
+      </div>
+      <p style="font-size:14px;color:var(--muted)" data-i18n="modal_desc"></p>
+      <label class="field-lbl" data-i18n="modal_url_lbl">Sunucu Adresi (Server URL)</label>
+      <div class="code-copy-box">
+        <input type="text" readonly class="code-input" id="modal-server-url" value="https://bilig.example.com" />
+        <button type="button" class="btn btn-ghost" id="btn-copy-server-url" data-i18n="btn_copy">Kopyala</button>
+      </div>
+      <p style="font-size:13px;color:#fcd34d;margin-top:14px" data-i18n="modal_note"></p>
+      <div style="margin-top:18px;display:flex;justify-content:flex-end;gap:10px">
+        <a id="modal-deeplink" class="btn btn-primary" href="bilig://connect" data-i18n="modal_open_app">BİLİĞ Uygulamasında Aç</a>
+      </div>
+    </div>
+  </div>
+
+  <script src="/showcase/app.js"></script>
+</body>
+</html>

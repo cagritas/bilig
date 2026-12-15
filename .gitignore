@@ -29,6 +29,25 @@ tmp/
 # Android Build Artifacts
 android_hud/build/
 
+# Flutter Mobile & Desktop App Generated Artifacts
+mobile/.dart_tool/
+mobile/.flutter-plugins
+mobile/.flutter-plugins-dependencies
+mobile/.packages
+mobile/build/
+mobile/**/build/
+mobile/**/ephemeral/
+mobile/**/.symlinks/
+mobile/android/local.properties
+mobile/android/.gradle/
+mobile/ios/Pods/
+mobile/ios/Flutter/Generated.xcconfig
+mobile/ios/Flutter/flutter_export_environment.sh
+mobile/macos/Pods/
+mobile/macos/Flutter/Generated.xcconfig
+mobile/macos/Flutter/ephemeral/
+.invite_key
+
 # Local Scratch & Raw Media Archives (canonical CAD/STL/STEP assets live in hardware/)
 /3Dprint/
 /cad/

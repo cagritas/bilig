@@ -13,6 +13,19 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ---
 
+## [8.0.0] - 2026-12-15
+
+Public Open-Source Showcase Portal, Zero-Trust Cloudflare Tunnel & Cross-Platform Flutter BYOS App
+
+### Added
+- **Open-Source Showcase Portal ([`brain/showcase/`](brain/showcase/)):** Added a bilingual (`TR`/`EN`) interactive landing portal at `GET /` with HTML5 Canvas neural core animation, live `/v1/discovery` instance probe, 7 Turkic specialist cards, self-host quickstart terminal, and BYOS mobile pairing modal.
+- **3-Ring Zero-Trust Tunnel Security ([`brain/config.py`](brain/config.py), [`brain/api/server.py`](brain/api/server.py), [`brain/security/user_auth.py`](brain/security/user_auth.py), [`brain/api/auth_routes.py`](brain/api/auth_routes.py)):** Added proxy-header stripping (`CF-Connecting-IP`, `CF-Ray`, `X-Forwarded-For`, `X-Real-IP`, `Forwarded`) across HTTP and `/ws/synapse` so proxied requests never inherit loopback `admin` privilege; redirected proxied `/studio` (`307 -> /`) and locked proxied `/hud` (`403`); added persistent cryptographic **Server Invite Key** (`/opt/jarvis/.invite_key`, `blg-...`) enforcement & rotation (`GET /v1/admin/invite`, `POST /v1/admin/invite/rotate`), sliding-window `AuthRateLimiter` (`429`), optional `allowed_public_hosts` allowlist, public `GET /v1/discovery`, and Apple App Store Guideline 5.1.1(v) self-service account deletion (`DELETE /v1/auth/me`).
+- **Turnkey Cloudflare Tunnel Installer ([`infra/brain_stack/setup_cloudflare_tunnel.sh`](infra/brain_stack/setup_cloudflare_tunnel.sh), [`infra/brain_stack/systemd/bilig-tunnel.service`](infra/brain_stack/systemd/bilig-tunnel.service)):** Added parameterized domain setup script and systemd daemon unit without hardcoded domains or credentials.
+- **Flutter iOS / macOS / Android BYOS App ([`mobile/`](mobile/)):** Built universal Bring-Your-Own-Server client (`run.cagri.bilig`, display name `BILIG`) supporting multi-server onboarding, `bilig://connect` deep links, Invite Key pairing, Apple Keychain / Android private Keystore `MethodChannel`, real-time streaming chat + Thinking Trace + Markdown code copy, admin-only **Komuta (Operator)** tab, and Offline **Demo Mode**.
+- **Tests & Documentation ([`brain/tests/test_v8_showcase_tunnel_and_mobile.py`](brain/tests/test_v8_showcase_tunnel_and_mobile.py), [`docs/CLOUDFLARE_AND_MOBILE_APP.md`](docs/CLOUDFLARE_AND_MOBILE_APP.md)):** Full automated test coverage and deployment walkthrough.
+
+---
+
 ## [7.0.0] - 2026-12-14
 
 BILIG Ecosystem Rebrand & Pure Turkic ASCII 7-Agent Roster

@@ -17,7 +17,7 @@ from typing import Any, Literal
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -35,7 +35,14 @@ from brain.company.code_intel import build_repo_map
 from brain.company.nightly_rnd import NightlyRnDEngine
 from brain.company.orchestrator import CompanyOrchestrator
 from brain.company.specs import CompanyMissionRequest, CompanyProjectRequest
-from brain.config import BrainSettings, ensure_hmac_secret, ensure_hud_token, get_settings
+from brain.config import (
+    BrainSettings,
+    ensure_hmac_secret,
+    ensure_hud_token,
+    ensure_invite_key,
+    get_settings,
+    rotate_invite_key,
+)
 from brain.core.cortex_router import CortexRouter
 from brain.core.executive_loop import ExecutiveLoop
 from brain.core.proprioception import get_cached_telemetry
@@ -43,7 +50,7 @@ from brain.memory.embedder import LocalEmbedder
 from brain.memory.hippocampus import Hippocampus
 from brain.security.bwrap_sandbox import BwrapSandbox
 from brain.security.policy_engine import PolicyEngine
-from brain.security.user_auth import UserAuthManager
+from brain.security.user_auth import AuthRateLimiter, UserAuthManager
 from brain.tools.antigravity_bridge import ANTIGRAVITY_TOOL
 from brain.tools.code_intel_ops import CODE_INTEL_TOOL
 from brain.tools.fs_git_ops import WORKSPACE_FS_GIT_TOOL
@@ -180,6 +187,43 @@ class RuntimeSettingsPatchRequest(BaseModel):
     nightly_rnd_hour_utc: int | None = Field(default=None, ge=0, le=23)
     nightly_max_cpu_temp_c: float | None = Field(default=None, ge=45.0, le=75.0)
     allow_user_registration: bool | None = None
+    instance_name: str | None = Field(default=None, min_length=2, max_length=60)
+    public_tunnel_enabled: bool | None = None
+    public_base_url: str | None = Field(default=None, max_length=200)
+    require_invite_for_registration: bool | None = None
+    require_invite_for_tunnel_login: bool | None = None
+
+
+_PROXY_INDICATOR_HEADERS = (
+    "CF-Connecting-IP",
+    "CF-Ray",
+    "X-Forwarded-For",
+    "X-Real-IP",
+    "Forwarded",
+)
+
+
+def _extract_proxy_context(headers: Mapping[str, str], client_host: str | None) -> tuple[bool, str | None]:
+    has_proxy = any(bool((headers.get(h) or "").strip()) for h in _PROXY_INDICATOR_HEADERS)
+    if not has_proxy:
+        return False, client_host
+    cf_ip = (headers.get("CF-Connecting-IP") or "").strip()
+    if cf_ip:
+        return True, cf_ip
+    xff = (headers.get("X-Forwarded-For") or "").strip()
+    if xff:
+        return True, xff.split(",")[0].strip()
+    x_real = (headers.get("X-Real-IP") or "").strip()
+    if x_real:
+        return True, x_real
+    return True, client_host
+
+
+def _extract_request_hostname(headers: Mapping[str, str]) -> str:
+    raw = (headers.get("X-Forwarded-Host") or headers.get("Host") or "").strip()
+    if not raw:
+        return ""
+    return raw.split(",")[0].strip().split(":")[0].lower()
 
 
 def _is_loopback_host(host: str | None) -> bool:
@@ -322,6 +366,11 @@ class BrainRuntime:
     def __init__(self, settings: BrainSettings) -> None:
         self.settings = settings
         self.hud_token = ensure_hud_token(settings.hud_token_path)
+        self.invite_key = ensure_invite_key(settings.invite_key_path)
+        self.auth_limiter = AuthRateLimiter(
+            max_attempts=settings.auth_rate_limit_per_minute,
+            window_s=60.0,
+        )
         self.device_states: dict[str, dict[str, Any]] = {}
         self.bus = SynapseBus()
         self.embedder = LocalEmbedder(
@@ -401,11 +450,21 @@ class BrainRuntime:
             "nightly_rnd_hour_utc": s.nightly_rnd_hour_utc,
             "nightly_max_cpu_temp_c": s.nightly_max_cpu_temp_c,
             "allow_user_registration": s.allow_user_registration,
+            "instance_name": s.instance_name,
+            "public_tunnel_enabled": s.public_tunnel_enabled,
+            "public_base_url": s.public_base_url,
+            "require_invite_for_registration": s.require_invite_for_registration,
+            "require_invite_for_tunnel_login": s.require_invite_for_tunnel_login,
             "llm_model_name": s.llm_model_name,
             "fast_llm_model_name": s.fast_llm_model_name,
             "embed_model_name": s.embed_model_name,
             "enable_fast_llm": s.enable_fast_llm,
         }
+
+    def rotate_invite_key(self) -> str:
+        """Rotate and persist the Server Invite Key in memory and on disk."""
+        self.invite_key = rotate_invite_key(self.settings.invite_key_path)
+        return self.invite_key
 
     def load_persisted_overrides(self) -> None:
         """Apply persisted non-secret UI settings overrides if present on disk."""
@@ -433,6 +492,11 @@ class BrainRuntime:
             "nightly_rnd_hour_utc",
             "nightly_max_cpu_temp_c",
             "allow_user_registration",
+            "instance_name",
+            "public_tunnel_enabled",
+            "public_base_url",
+            "require_invite_for_registration",
+            "require_invite_for_tunnel_login",
         }
         prev_nightly = bool(self.settings.enable_nightly_rnd)
         for k, v in patch.items():
@@ -557,9 +621,28 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
         if not _is_allowed_lan_host(client_host, cfg.allowed_lan_cidrs):
             return JSONResponse(status_code=403, content={"detail": f"Yetkisiz IP erisimi engellendi: {client_host}"})
 
-        is_ui_shell = path in {"/hud", "/studio"} or path.startswith(("/hud/", "/studio/"))
+        is_proxied, effective_ip = _extract_proxy_context(request.headers, client_host)
+        request.state.is_proxied = is_proxied
+        request.state.effective_ip = effective_ip
+
+        if is_proxied:
+            if not cfg.public_tunnel_enabled:
+                return JSONResponse(status_code=403, content={"detail": "Genel tunel erisimi devre disi."})
+            if cfg.allowed_public_hosts:
+                req_host = _extract_request_hostname(request.headers)
+                allowed_hosts = {h.strip().lower() for h in cfg.allowed_public_hosts if h.strip()}
+                if req_host not in allowed_hosts:
+                    return JSONResponse(status_code=403, content={"detail": f"Yetkisiz alan adi (Host): {req_host}"})
+
+        is_showcase = path == "/" or path.startswith("/showcase/") or path in {"/favicon.ico", "/robots.txt"}
+        is_public_discovery = path == "/v1/discovery"
         is_public_auth = path in {"/v1/auth/status", "/v1/auth/login", "/v1/auth/register"}
-        if is_ui_shell or is_public_auth:
+        if is_showcase or is_public_discovery or is_public_auth:
+            return await call_next(request)
+
+        is_studio = path == "/studio" or path.startswith("/studio/")
+        is_hud = path == "/hud" or path.startswith("/hud/")
+        if not is_proxied and (is_studio or is_hud):
             return await call_next(request)
 
         supplied = _extract_supplied_token(request.headers, request.query_params)
@@ -569,6 +652,8 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
         if token.startswith("jvs1."):
             user = await runtime.auth.resolve_token(token)
             if user is None:
+                if is_proxied and is_studio:
+                    return RedirectResponse(url="/", status_code=307)
                 return JSONResponse(status_code=401, content={"detail": "Oturum suresi doldu veya gecersiz kullanici tokeni."})
             principal = {
                 "kind": "user",
@@ -588,10 +673,16 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
                 "user": None,
             }
         elif token:
-            return JSONResponse(status_code=403, content={"detail": "Gecersiz veya eksik X-Jarvis-Token."})
+            if is_proxied and is_studio:
+                return RedirectResponse(url="/", status_code=307)
+            return JSONResponse(status_code=403, content={"detail": "Gecersiz veya eksik X-Bilig-Token."})
+        elif is_proxied and is_studio:
+            return RedirectResponse(url="/", status_code=307)
+        elif is_proxied and is_hud:
+            return JSONResponse(status_code=403, content={"detail": "HUD ekrani genel tunelden kapalidir."})
         elif path == "/v1/auth/me":
             return JSONResponse(status_code=401, content={"detail": "Oturum acilmadi."})
-        elif _is_loopback_host(client_host):
+        elif _is_loopback_host(client_host) and not is_proxied:
             principal = {
                 "kind": "loopback",
                 "user_id": None,
@@ -601,11 +692,15 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
                 "user": None,
             }
         else:
-            return JSONResponse(status_code=403, content={"detail": "Giris gerekli (Kullanici oturumu veya X-Jarvis-Token)."})
+            return JSONResponse(status_code=403, content={"detail": "Giris gerekli (Kullanici oturumu veya X-Bilig-Token)."})
 
         request.state.principal = principal
 
         if principal["role"] != "admin":
+            if is_studio:
+                return RedirectResponse(url="/", status_code=307)
+            if is_hud:
+                return JSONResponse(status_code=403, content={"detail": "HUD ekrani yalnizca yonetici yetkisine aciktir."})
             allowed_user_paths = (
                 path in {"/v1/auth/me", "/v1/auth/me/preferences", "/v1/auth/me/password", "/v1/auth/logout", "/v1/chat"}
                 or path == "/v1/sessions"
@@ -615,6 +710,39 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
                 return JSONResponse(status_code=403, content={"detail": "Bu alan yalnizca yonetici (admin) yetkisine aciktir."})
 
         return await call_next(request)
+
+    @app.get("/v1/discovery")
+    async def public_discovery(request: Request) -> dict[str, Any]:
+        """Public BYOS discovery descriptor for mobile/desktop BILIG apps."""
+        is_proxied = bool(getattr(request.state, "is_proxied", False))
+        return {
+            "brand": "BILIG",
+            "instance_name": cfg.instance_name,
+            "version": __version__,
+            "capabilities": [
+                "chat",
+                "deep_research",
+                "ws_synapse",
+                "company_operator",
+                "multi_user",
+            ],
+            "auth": {
+                "allow_registration": bool(cfg.allow_user_registration),
+                "invite_required": (
+                    bool(cfg.require_invite_for_registration)
+                    if is_proxied
+                    else bool(cfg.require_invite_on_lan)
+                ),
+                "tunnel_invite_required": bool(cfg.require_invite_for_tunnel_login),
+            },
+            "endpoints": {
+                "chat": "/v1/chat",
+                "sessions": "/v1/sessions",
+                "ws": "/ws/synapse",
+                "login": "/v1/auth/login",
+                "register": "/v1/auth/register",
+            },
+        }
 
     @app.get("/health")
     async def health() -> dict[str, Any]:
@@ -1309,6 +1437,18 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
             await ws.close(code=4403)
             return
 
+        is_proxied, _ = _extract_proxy_context(ws.headers, client_host)
+        if is_proxied:
+            if not cfg.public_tunnel_enabled:
+                await ws.close(code=4403)
+                return
+            if cfg.allowed_public_hosts:
+                req_host = _extract_request_hostname(ws.headers)
+                allowed_hosts = {h.strip().lower() for h in cfg.allowed_public_hosts if h.strip()}
+                if req_host not in allowed_hosts:
+                    await ws.close(code=4403)
+                    return
+
         supplied = (_extract_supplied_token(ws.headers, ws.query_params) or token or "").strip()
         ws_principal: dict[str, Any] | None = None
         if supplied.startswith("jvs1."):
@@ -1326,7 +1466,7 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
         elif supplied:
             await ws.close(code=4403)
             return
-        elif _is_loopback_host(client_host):
+        elif _is_loopback_host(client_host) and not is_proxied:
             ws_principal = {"user_id": None, "role": "admin", "display_name": "Cagri"}
         else:
             await ws.close(code=4403)
@@ -1554,6 +1694,17 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
     studio_dir = Path(__file__).resolve().parent.parent / "studio"
     studio_dir.mkdir(parents=True, exist_ok=True)
     app.mount("/studio", StaticFiles(directory=str(studio_dir), html=True), name="studio")
+
+    showcase_dir = Path(__file__).resolve().parent.parent / "showcase"
+    showcase_dir.mkdir(parents=True, exist_ok=True)
+    app.mount("/showcase", StaticFiles(directory=str(showcase_dir), html=False), name="showcase")
+
+    @app.get("/", include_in_schema=False)
+    async def showcase_root() -> Response:
+        index_file = showcase_dir / "index.html"
+        if index_file.exists():
+            return FileResponse(index_file, media_type="text/html")
+        return JSONResponse({"brand": "BILIG", "version": __version__, "status": "ok"})
 
     return app
 

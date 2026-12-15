@@ -9,12 +9,37 @@ import os
 import re
 import time
 import uuid
+from collections import defaultdict, deque
 from datetime import UTC, datetime
 from typing import Any
 
 USERNAME_RE = re.compile(r"^[a-zA-Z0-9_.-]{3,32}$")
 _PBKDF2_ITERATIONS = 310_000
 _TOKEN_PREFIX = "jvs1"
+
+
+class AuthRateLimiter:
+    """In-memory sliding-window rate limiter protecting auth endpoints against brute-force."""
+
+    def __init__(self, max_attempts: int = 12, window_s: float = 60.0) -> None:
+        self.max_attempts = max(3, int(max_attempts))
+        self.window_s = max(5.0, float(window_s))
+        self._buckets: dict[str, deque[float]] = defaultdict(deque)
+
+    def check_and_consume(self, key: str) -> tuple[bool, int]:
+        now = time.monotonic()
+        cutoff = now - self.window_s
+        bucket = self._buckets[key]
+        while bucket and bucket[0] < cutoff:
+            bucket.popleft()
+        if len(bucket) >= self.max_attempts:
+            retry_after = max(1, int(self.window_s - (now - bucket[0])) + 1)
+            return False, retry_after
+        bucket.append(now)
+        return True, 0
+
+    def reset(self, key: str) -> None:
+        self._buckets.pop(key, None)
 
 
 def hash_password(password: str) -> str:
@@ -265,6 +290,22 @@ class UserAuthManager:
             except Exception:
                 pass
         return self._local_users.pop(target_user_id, None) is not None
+
+    async def delete_own_account(self, user_id: str) -> bool:
+        """Self-service account deletion (App Store 5.1.1(v)); blocks sole active admin deletion."""
+        target = await self._get_by_id(user_id)
+        if target is None:
+            return False
+        if target["role"] == "admin" and (await self._count_active_admins()) <= 1:
+            raise ValueError("Sistemdeki tek aktif admin hesabi silinemez. Once baska bir admin atayin.")
+        if self._has_db_auth():
+            try:
+                ok = await self.hippocampus.delete_app_user(user_id)
+                self._local_users.pop(user_id, None)
+                return ok
+            except Exception:
+                pass
+        return self._local_users.pop(user_id, None) is not None
 
     async def list_users_analytics(self) -> dict[str, Any]:
         if self._has_db_auth():

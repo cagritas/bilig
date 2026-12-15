@@ -1,0 +1,18 @@
+[Unit]
+Description=BILIG Zero-Trust Cloudflare Tunnel Daemon
+After=network-online.target jarvis-brain.service
+Wants=network-online.target jarvis-brain.service
+
+[Service]
+Type=simple
+User=cagri
+Group=cagri
+WorkingDirectory=/opt/jarvis
+ExecStart=/opt/jarvis/bin/cloudflared tunnel --config /opt/jarvis/cloudflared/config.yml run
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
