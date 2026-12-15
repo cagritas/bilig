@@ -23,6 +23,7 @@ def _make_v8_app(tmp_path: Path, **overrides):
         "enable_fast_llm": True,
         "enable_nightly_rnd": False,
         "public_base_url": "https://bilig.example.com",
+        "allowed_public_hosts": (),
         "auth_rate_limit_per_minute": 5,
     }
     defaults.update(overrides)
