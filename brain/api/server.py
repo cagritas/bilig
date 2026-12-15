@@ -255,6 +255,20 @@ def _is_allowed_lan_host(host: str | None, cidrs: tuple[str, ...]) -> bool:
     return False
 
 
+def _is_trusted_origin_or_proxy(
+    client_host: str | None,
+    client_port: int | None,
+    is_proxied: bool,
+    cidrs: tuple[str, ...],
+) -> bool:
+    if _is_allowed_lan_host(client_host, cidrs):
+        return True
+    # Uvicorn's ProxyHeadersMiddleware replaces scope["client"] with (xff_ip, 0)
+    # ONLY when the real socket peer was a trusted loopback proxy (127.0.0.1).
+    # Direct external TCP peers always carry a non-zero OS ephemeral port.
+    return bool(is_proxied and client_port == 0)
+
+
 def _extract_supplied_token(
     headers: Mapping[str, str],
     query_params: Mapping[str, str],
@@ -617,13 +631,14 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
     @app.middleware("http")
     async def _lan_zero_trust_guard(request: Request, call_next):
         client_host = request.client.host if request.client else None
+        client_port = request.client.port if request.client else None
         path = request.url.path
-        if not _is_allowed_lan_host(client_host, cfg.allowed_lan_cidrs):
-            return JSONResponse(status_code=403, content={"detail": f"Yetkisiz IP erisimi engellendi: {client_host}"})
-
         is_proxied, effective_ip = _extract_proxy_context(request.headers, client_host)
         request.state.is_proxied = is_proxied
         request.state.effective_ip = effective_ip
+
+        if not _is_trusted_origin_or_proxy(client_host, client_port, is_proxied, cfg.allowed_lan_cidrs):
+            return JSONResponse(status_code=403, content={"detail": f"Yetkisiz IP erisimi engellendi: {client_host}"})
 
         if is_proxied:
             if not cfg.public_tunnel_enabled:
@@ -1433,11 +1448,11 @@ def create_app(settings: BrainSettings | None = None) -> FastAPI:
         token: str | None = None,
     ) -> None:
         client_host = ws.client.host if ws.client else None
-        if not _is_allowed_lan_host(client_host, cfg.allowed_lan_cidrs):
+        client_port = ws.client.port if ws.client else None
+        is_proxied, _ = _extract_proxy_context(ws.headers, client_host)
+        if not _is_trusted_origin_or_proxy(client_host, client_port, is_proxied, cfg.allowed_lan_cidrs):
             await ws.close(code=4403)
             return
-
-        is_proxied, _ = _extract_proxy_context(ws.headers, client_host)
         if is_proxied:
             if not cfg.public_tunnel_enabled:
                 await ws.close(code=4403)

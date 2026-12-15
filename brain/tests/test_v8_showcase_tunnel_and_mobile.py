@@ -51,7 +51,7 @@ def test_v8_showcase_portal_and_byos_discovery(tmp_path: Path) -> None:
         disc_lan = client.get("/v1/discovery")
         assert disc_lan.status_code == 200
         assert disc_lan.json()["brand"] == "BILIG"
-        assert disc_lan.json()["version"] == "8.0.0"
+        assert disc_lan.json()["version"] == "8.0.1"
         assert disc_lan.json()["auth"]["invite_required"] is False
 
         disc_tun = client.get("/v1/discovery", headers={"CF-Connecting-IP": "198.51.100.7"})
@@ -199,3 +199,33 @@ def test_v8_self_service_account_deletion_app_store_compliance(tmp_path: Path) -
         assert del_user.json()["deleted"] is True
 
         assert client.get("/v1/auth/me", headers={"X-Bilig-Token": user_tok}).status_code == 401
+
+
+def test_v8_uvicorn_proxy_headers_rewritten_ip_vs_forged_external_tcp(tmp_path: Path) -> None:
+    from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
+
+    app = _make_v8_app(tmp_path)
+    wrapped = ProxyHeadersMiddleware(app, trusted_hosts=["testclient", "127.0.0.1"])
+    proxied_headers = {
+        "X-Forwarded-For": "198.51.100.42",
+        "CF-Connecting-IP": "198.51.100.42",
+        "CF-Ray": "a6a89fe5-TEST",
+    }
+    with TestClient(wrapped) as proxy_client:
+        # Uvicorn rewrites client to (198.51.100.42, 0) from trusted loopback proxy
+        assert proxy_client.get("/", headers=proxied_headers).status_code == 200
+        disc = proxy_client.get("/v1/discovery", headers=proxied_headers)
+        assert disc.status_code == 200
+        assert disc.json()["auth"]["invite_required"] is True
+
+        studio = proxy_client.get("/studio", headers=proxied_headers, follow_redirects=False)
+        assert studio.status_code == 307
+        assert studio.headers["location"] == "/"
+
+        assert proxy_client.get("/health", headers=proxied_headers).status_code == 403
+
+    # Direct external TCP peer with non-zero ephemeral port forging proxy headers MUST be rejected
+    with TestClient(app, client=("198.51.100.99", 54321)) as external_client:
+        res = external_client.get("/v1/discovery", headers=proxied_headers)
+        assert res.status_code == 403
+        assert "Yetkisiz IP erisimi engellendi" in res.json()["detail"]

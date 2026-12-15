@@ -13,6 +13,17 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ---
 
+## [8.0.1] - 2026-12-16
+
+Cloudflare Tunnel Installer Validation Flag Fix & User-Level Watchdog Fallback
+
+### Fixed
+- **Proxy-Aware Origin Guard (`brain/api/server.py`, `brain/tests/test_v8_showcase_tunnel_and_mobile.py`):** Added `_is_trusted_origin_or_proxy` so Uvicorn's default `ProxyHeadersMiddleware` (`scope["client"] = (xff_ip, 0)` from local `127.0.0.1` `cloudflared`) routes Cloudflare traffic cleanly through the zero-trust proxy rules while blocking forged proxy headers from non-zero-port external TCP peers.
+- **Cloudflare Tunnel Config Validation (`infra/brain_stack/setup_cloudflare_tunnel.sh`):** Fixed `cloudflared tunnel --config "${CF_DIR}/config.yml" ingress validate </dev/null` argument order so `cloudflared 2026.12.0` does not block waiting for JSON on stdin.
+- **Non-Root Tunnel Launch & Crash/Reboot Persistence (`infra/brain_stack/setup_cloudflare_tunnel.sh`):** Added automatic background `cloudflared` daemon startup and an idempotent user `crontab` (`@reboot` + 1-minute watchdog) fallback when non-interactive `sudo` is unavailable.
+
+---
+
 ## [8.0.0] - 2026-12-15
 
 Public Open-Source Showcase Portal, Zero-Trust Cloudflare Tunnel & Cross-Platform Flutter BYOS App

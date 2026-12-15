@@ -78,7 +78,7 @@ ingress:
   - service: http_status:404
 EOF
 
-"${CLOUDFLARED_BIN}" tunnel ingress validate "${CF_DIR}/config.yml"
+"${CLOUDFLARED_BIN}" tunnel --config "${CF_DIR}/config.yml" ingress validate </dev/null
 
 echo "[5/5] Updating /opt/jarvis/.env and installing systemd service..."
 ENV_FILE="/opt/jarvis/.env"
@@ -108,16 +108,36 @@ PYEOF
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 UNIT_SRC="${SCRIPT_DIR}/systemd/bilig-tunnel.service"
-if command -v systemctl >/dev/null 2>&1 && [[ -f "${UNIT_SRC}" ]]; then
-  if sudo -n true 2>/dev/null || [[ "${EUID}" -eq 0 ]]; then
-    sudo cp "${UNIT_SRC}" /etc/systemd/system/bilig-tunnel.service
-    sudo systemctl daemon-reload
-    sudo systemctl enable --now bilig-tunnel.service
-    echo "Service bilig-tunnel.service enabled and started."
+USER_NAME="$(id -un)"
+STARTED_METHOD="none"
+if command -v systemctl >/dev/null 2>&1 && [[ -f "${UNIT_SRC}" ]] && { sudo -n true 2>/dev/null || [[ "${EUID}" -eq 0 ]]; }; then
+  sudo cp "${UNIT_SRC}" /etc/systemd/system/bilig-tunnel.service
+  sudo systemctl daemon-reload
+  sudo systemctl enable --now bilig-tunnel.service
+  STARTED_METHOD="systemd"
+  echo "Service bilig-tunnel.service enabled and started."
+else
+  # Non-root fallback: start background tunnel daemon + idempotent user crontab watchdog
+  if ! pgrep -u "${USER_NAME}" -x cloudflared >/dev/null 2>&1; then
+    nohup "${CLOUDFLARED_BIN}" tunnel --config "${CF_DIR}/config.yml" run >> "${CF_DIR}/tunnel.log" 2>&1 </dev/null &
+    STARTED_METHOD="background"
+    echo "Started cloudflared tunnel in background (log: ${CF_DIR}/tunnel.log)."
   else
-    echo "Run as root/sudo to install systemd unit:"
-    echo "  sudo cp ${UNIT_SRC} /etc/systemd/system/bilig-tunnel.service"
-    echo "  sudo systemctl daemon-reload && sudo systemctl enable --now bilig-tunnel.service"
+    STARTED_METHOD="background-existing"
+    echo "cloudflared daemon already running."
+  fi
+  if command -v crontab >/dev/null 2>&1; then
+    WATCHDOG_CMD="pgrep -u ${USER_NAME} -x cloudflared >/dev/null || nohup ${CLOUDFLARED_BIN} tunnel --config ${CF_DIR}/config.yml run >> ${CF_DIR}/tunnel.log 2>&1 </dev/null &"
+    (
+      (crontab -l 2>/dev/null || true) | { grep -v "bilig-tunnel-watchdog" || true; }
+      echo "@reboot ${CLOUDFLARED_BIN} tunnel --config ${CF_DIR}/config.yml run >> ${CF_DIR}/tunnel.log 2>&1 # bilig-tunnel-watchdog"
+      echo "* * * * * ${WATCHDOG_CMD} # bilig-tunnel-watchdog"
+    ) | crontab -
+    echo "Installed user crontab watchdog for crash/reboot persistence."
+  fi
+  if [[ -f "${UNIT_SRC}" ]]; then
+    echo "Optional systemd install (requires sudo):"
+    echo "  sudo cp ${UNIT_SRC} /etc/systemd/system/bilig-tunnel.service && sudo systemctl daemon-reload && sudo systemctl enable --now bilig-tunnel.service"
   fi
 fi
 
