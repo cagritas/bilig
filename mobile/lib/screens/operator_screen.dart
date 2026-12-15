@@ -17,7 +17,7 @@ class OperatorScreen extends StatefulWidget {
 class _OperatorScreenState extends State<OperatorScreen> {
   bool _copiedInvite = false;
 
-  Future<void> _openConsultDialog(SpecialistAgent agent, BiligStrings s) async {
+  Future<void> _openConsultDialog(SpecialistAgent agent, BiligStrings s, BiligPalette palette) async {
     final ctrl = TextEditingController();
     String? reply;
     var sending = false;
@@ -26,30 +26,42 @@ class _OperatorScreenState extends State<OperatorScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) => AlertDialog(
-          title: Text('${agent.callsign} — ${agent.title}'),
+          title: Row(
+            children: [
+              Text(agent.callsign, style: TextStyle(color: palette.accent, fontWeight: FontWeight.w800)),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(agent.title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+              ),
+            ],
+          ),
           content: SizedBox(
-            width: 420,
+            width: 460,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(agent.specialty, style: const TextStyle(fontSize: 12, color: Colors.grey)),
-                const SizedBox(height: 12),
+                Text(agent.specialty, style: TextStyle(fontSize: 12.5, color: palette.textMuted)),
+                const SizedBox(height: 14),
                 TextField(
                   controller: ctrl,
                   minLines: 2,
-                  maxLines: 4,
+                  maxLines: 5,
                   decoration: InputDecoration(hintText: s.consultHint),
                 ),
                 if (reply != null) ...[
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 14),
                   Container(
-                    padding: const EdgeInsets.all(10),
+                    constraints: const BoxConstraints(maxHeight: 240),
+                    padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: Colors.black26,
-                      borderRadius: BorderRadius.circular(10),
+                      color: palette.bgCanvas,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: palette.border),
                     ),
-                    child: SelectableText(reply!, style: const TextStyle(fontSize: 13)),
+                    child: SingleChildScrollView(
+                      child: SelectableText(reply!, style: const TextStyle(fontSize: 13.5, height: 1.45)),
+                    ),
                   ),
                 ],
               ],
@@ -73,7 +85,7 @@ class _OperatorScreenState extends State<OperatorScreen> {
                       }
                     },
               child: sending
-                  ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                  ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                   : Text(s.confirm),
             ),
           ],
@@ -93,215 +105,286 @@ class _OperatorScreenState extends State<OperatorScreen> {
 
     return RefreshIndicator(
       onRefresh: widget.controller.refreshOperatorData,
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Text(s.telemetryTitle, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 960),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
             children: [
-              _MetricChip(label: 'CPU', value: '${tel['cpu_pct'] ?? '--'}%', palette: palette),
-              _MetricChip(label: 'Temp', value: '${tel['temp_c'] ?? '--'}°C', palette: palette),
-              _MetricChip(
-                label: 'RAM',
-                value: tel['mem_used_gb'] != null ? '${tel['mem_used_gb']}/${tel['mem_total_gb'] ?? '--'} GB' : '--',
-                palette: palette,
-              ),
-              _MetricChip(
-                label: 'Synapse',
-                value: widget.controller.wsConnected ? 'LIVE' : (widget.controller.isDemo ? 'DEMO' : 'HTTP'),
-                palette: palette,
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          Text(s.inviteCardTitle, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 8),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+              Text(s.telemetryTitle, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: palette.textMuted)),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 12,
+                runSpacing: 12,
                 children: [
-                  SelectableText(
-                    inviteKey.isEmpty ? 'blg-***' : inviteKey,
-                    style: TextStyle(fontFamily: 'monospace', color: palette.accentSecondary, fontWeight: FontWeight.w700),
+                  _MetricCard(label: 'CPU Load', value: '${tel['cpu_pct'] ?? '--'}%', icon: Icons.memory_rounded, palette: palette),
+                  _MetricCard(label: 'Core Temp', value: '${tel['temp_c'] ?? '--'}°C', icon: Icons.thermostat_rounded, palette: palette),
+                  _MetricCard(
+                    label: 'Memory',
+                    value: tel['mem_used_gb'] != null ? '${tel['mem_used_gb']} / ${tel['mem_total_gb'] ?? '--'} GB' : '--',
+                    icon: Icons.storage_rounded,
+                    palette: palette,
                   ),
-                  if (pairingUri.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      pairingUri,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 11, color: palette.textMuted),
-                    ),
-                  ],
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      OutlinedButton.icon(
-                        onPressed: inviteKey.isEmpty
-                            ? null
-                            : () async {
-                                await Clipboard.setData(
-                                  ClipboardData(text: pairingUri.isNotEmpty ? pairingUri : inviteKey),
-                                );
-                                setState(() => _copiedInvite = true);
-                                Future.delayed(const Duration(seconds: 2), () {
-                                  if (mounted) setState(() => _copiedInvite = false);
-                                });
-                              },
-                        icon: const Icon(Icons.copy, size: 16),
-                        label: Text(_copiedInvite ? s.copied : s.copy),
-                      ),
-                      const SizedBox(width: 8),
-                      if (!widget.controller.isDemo)
-                        OutlinedButton.icon(
-                          onPressed: widget.controller.rotateInviteKey,
-                          icon: const Icon(Icons.refresh, size: 16),
-                          label: Text(s.rotateKey),
-                        ),
-                    ],
+                  _MetricCard(
+                    label: 'Synapse',
+                    value: widget.controller.wsConnected ? 'Live WSS' : (widget.controller.isDemo ? 'Demo' : 'REST'),
+                    icon: Icons.sensors_rounded,
+                    palette: palette,
                   ),
                 ],
               ),
-            ),
-          ),
-          const SizedBox(height: 20),
-          Text(s.specialistsTitle, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: widget.controller.agents.map((ag) {
-              return SizedBox(
-                width: 210,
-                child: Card(
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(16),
-                    onTap: () => _openConsultDialog(ag, s),
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
+              const SizedBox(height: 24),
+              Text(s.inviteCardTitle, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: palette.textMuted)),
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: palette.bgSurface,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: palette.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.vpn_key_outlined, size: 17, color: palette.accentSecondary),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: SelectableText(
+                            inviteKey.isEmpty ? 'blg-***' : inviteKey,
+                            style: TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 14,
+                              color: palette.textPrimary,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (pairingUri.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        pairingUri,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 11.5, color: palette.textMuted),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: inviteKey.isEmpty
+                              ? null
+                              : () async {
+                                  await Clipboard.setData(
+                                    ClipboardData(text: pairingUri.isNotEmpty ? pairingUri : inviteKey),
+                                  );
+                                  setState(() => _copiedInvite = true);
+                                  Future.delayed(const Duration(seconds: 2), () {
+                                    if (mounted) setState(() => _copiedInvite = false);
+                                  });
+                                },
+                          icon: const Icon(Icons.copy_rounded, size: 15),
+                          label: Text(_copiedInvite ? s.copied : s.copy),
+                        ),
+                        if (!widget.controller.isDemo)
+                          OutlinedButton.icon(
+                            onPressed: widget.controller.rotateInviteKey,
+                            icon: const Icon(Icons.refresh_rounded, size: 15),
+                            label: Text(s.rotateKey),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 24),
+              Text(s.specialistsTitle, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: palette.textMuted)),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                children: widget.controller.agents.map((ag) {
+                  return SizedBox(
+                    width: 222,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () => _openConsultDialog(ag, s, palette),
+                      child: Container(
+                        padding: const EdgeInsets.all(15),
+                        decoration: BoxDecoration(
+                          color: palette.bgSurface,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: palette.border),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  ag.callsign,
+                                  style: TextStyle(color: palette.accent, fontWeight: FontWeight.w800, fontSize: 13.5, letterSpacing: 0.6),
+                                ),
+                                Container(
+                                  width: 8,
+                                  height: 8,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: ag.status == 'active' ? const Color(0xFF10B981) : palette.textMuted.withValues(alpha: 0.45),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text(ag.title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
+                            const SizedBox(height: 4),
+                            Text(
+                              ag.currentTask ?? ag.specialty,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 12, color: palette.textMuted, height: 1.35),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+              if (widget.controller.missions.isNotEmpty) ...[
+                const SizedBox(height: 24),
+                Text(s.missionsTitle, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: palette.textMuted)),
+                const SizedBox(height: 10),
+                ...widget.controller.missions.map((m) => Container(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: palette.bgSurface,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: palette.border),
+                      ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                ag.callsign,
-                                style: TextStyle(color: palette.accent, fontWeight: FontWeight.w800),
-                              ),
-                              Container(
-                                width: 8,
-                                height: 8,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: ag.status == 'active' ? Colors.greenAccent : palette.textMuted,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          Text(ag.title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-                          const SizedBox(height: 4),
                           Text(
-                            ag.currentTask ?? ag.specialty,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 11, color: palette.textMuted),
+                            '${m.projectSlug} · ${m.stage.toUpperCase()}',
+                            style: TextStyle(fontSize: 11, color: palette.accentSecondary, fontWeight: FontWeight.w700),
                           ),
+                          const SizedBox(height: 4),
+                          Text(m.goal, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                          if (m.reviewScore != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Text('KALKAN Score: ${m.reviewScore}/100',
+                                  style: TextStyle(fontSize: 12, color: palette.textMuted)),
+                            ),
+                          if (m.isAwaitingCeo) ...[
+                            const SizedBox(height: 12),
+                            Row(
+                              children: [
+                                FilledButton.icon(
+                                  onPressed: () => widget.controller.decideMission(m.id, true),
+                                  icon: const Icon(Icons.check_rounded, size: 16),
+                                  label: Text(s.approve),
+                                ),
+                                const SizedBox(width: 8),
+                                OutlinedButton.icon(
+                                  onPressed: () => widget.controller.decideMission(m.id, false),
+                                  icon: const Icon(Icons.close_rounded, size: 16),
+                                  label: Text(s.reject),
+                                ),
+                              ],
+                            ),
+                          ],
                         ],
                       ),
-                    ),
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
-          if (widget.controller.missions.isNotEmpty) ...[
-            const SizedBox(height: 20),
-            Text(s.missionsTitle, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 8),
-            ...widget.controller.missions.map((m) => Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('${m.projectSlug} · ${m.stage.toUpperCase()}',
-                            style: TextStyle(fontSize: 11, color: palette.accentSecondary, fontWeight: FontWeight.w700)),
-                        const SizedBox(height: 4),
-                        Text(m.goal, style: const TextStyle(fontWeight: FontWeight.w600)),
-                        if (m.reviewScore != null)
-                          Text('KALKAN Score: ${m.reviewScore}/100',
-                              style: TextStyle(fontSize: 12, color: palette.textMuted)),
-                        if (m.isAwaitingCeo) ...[
-                          const SizedBox(height: 10),
-                          Row(
-                            children: [
-                              FilledButton.icon(
-                                onPressed: () => widget.controller.decideMission(m.id, true),
-                                icon: const Icon(Icons.check, size: 16),
-                                label: Text(s.approve),
-                              ),
-                              const SizedBox(width: 8),
-                              OutlinedButton.icon(
-                                onPressed: () => widget.controller.decideMission(m.id, false),
-                                icon: const Icon(Icons.close, size: 16),
-                                label: Text(s.reject),
-                              ),
-                            ],
+                    )),
+              ],
+              if (widget.controller.usersAnalytics.isNotEmpty) ...[
+                const SizedBox(height: 24),
+                Text(s.usersTitle, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: palette.textMuted)),
+                const SizedBox(height: 10),
+                ...widget.controller.usersAnalytics.map((u) => Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      decoration: BoxDecoration(
+                        color: palette.bgSurface,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: palette.border),
+                      ),
+                      child: ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor: palette.accent.withValues(alpha: 0.16),
+                          child: Text(
+                            u.username.isNotEmpty ? u.username[0].toUpperCase() : '?',
+                            style: TextStyle(color: palette.accent, fontWeight: FontWeight.w700),
                           ),
-                        ],
-                      ],
-                    ),
-                  ),
-                )),
-          ],
-          if (widget.controller.usersAnalytics.isNotEmpty) ...[
-            const SizedBox(height: 20),
-            Text(s.usersTitle, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 8),
-            ...widget.controller.usersAnalytics.map((u) => Card(
-                  child: ListTile(
-                    leading: CircleAvatar(
-                      backgroundColor: palette.accent.withValues(alpha: 0.2),
-                      child: Text(u.username.isNotEmpty ? u.username[0].toUpperCase() : '?'),
-                    ),
-                    title: Text('${u.displayName} (@${u.username})'),
-                    subtitle: Text('${u.role.toUpperCase()} · ${u.sessionCount} sessions · ${u.turnCount} turns'),
-                  ),
-                )),
-          ],
-        ],
+                        ),
+                        title: Text('${u.displayName} (@${u.username})', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                        subtitle: Text(
+                          '${u.role.toUpperCase()} · ${u.sessionCount} sessions · ${u.turnCount} turns',
+                          style: TextStyle(color: palette.textMuted, fontSize: 12),
+                        ),
+                      ),
+                    )),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }
 }
 
-class _MetricChip extends StatelessWidget {
+class _MetricCard extends StatelessWidget {
   final String label;
   final String value;
+  final IconData icon;
   final BiligPalette palette;
-  const _MetricChip({required this.label, required this.value, required this.palette});
+  const _MetricCard({
+    required this.label,
+    required this.value,
+    required this.icon,
+    required this.palette,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      width: 222,
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: palette.bgCard,
-        borderRadius: BorderRadius.circular(12),
+        color: palette.bgSurface,
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: palette.border),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          Text(label, style: TextStyle(fontSize: 11, color: palette.textMuted)),
-          Text(value, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+          Container(
+            padding: const EdgeInsets.all(9),
+            decoration: BoxDecoration(
+              color: palette.bgCard,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, size: 18, color: palette.accentSecondary),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: TextStyle(fontSize: 11.5, color: palette.textMuted)),
+                const SizedBox(height: 2),
+                Text(value, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+              ],
+            ),
+          ),
         ],
       ),
     );

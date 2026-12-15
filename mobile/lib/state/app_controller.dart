@@ -30,7 +30,7 @@ class AppController extends ChangeNotifier {
   String lang = 'tr';
   String themeId = 'stark-crimson';
   String scale = 'normal';
-  String chatMode = 'auto'; // auto | fast | deep
+  String chatMode = 'auto'; // auto | fast | deep_research
   bool wsConnected = false;
   bool isBusy = false;
   String? errorMessage;
@@ -57,9 +57,12 @@ class AppController extends ChangeNotifier {
   })  : keystore = keystore ?? KeystoreService(),
         api = api ?? BiligApi(),
         socket = socket ?? SynapseSocket() {
-    _wsSub = this.socket.events.listen(_onSynapseEvent);
+    _wsSub = this.socket.events.listen(processSynapseEvent);
     _wsStateSub = this.socket.connectionState.listen((connected) {
       wsConnected = connected;
+      if (!connected && _pendingStreamingSessions.isNotEmpty) {
+        _syncPendingSessionsFallback();
+      }
       notifyListeners();
     });
   }
@@ -70,6 +73,11 @@ class AppController extends ChangeNotifier {
 
   List<ChatMessage> get activeMessages =>
       activeSessionId == null ? const [] : (messagesBySession[activeSessionId!] ?? const []);
+
+  void setChatMode(String mode) {
+    chatMode = mode == 'deep' ? 'deep_research' : mode;
+    notifyListeners();
+  }
 
   Future<void> bootstrap() async {
     try {
@@ -191,11 +199,19 @@ class AppController extends ChangeNotifier {
     } on BiligApiException catch (e) {
       errorMessage = e.detail;
     } catch (e) {
-      errorMessage = 'Sunucuya erişilemedi ($url): $e';
+      errorMessage = lang == 'en'
+          ? 'Could not reach server ($url): $e'
+          : 'Sunucuya erişilemedi ($url): $e';
     }
     isBusy = false;
     notifyListeners();
     return false;
+  }
+
+  Future<void> removeSavedServer(String serverId) async {
+    savedServers = savedServers.where((s) => s.id != serverId).toList();
+    await keystore.write(_profilesKey, ServerProfile.encodeList(savedServers));
+    notifyListeners();
   }
 
   Future<void> enterDemoMode({bool save = true}) async {
@@ -212,7 +228,7 @@ class AppController extends ChangeNotifier {
     agents = DemoService.demoAgents();
     health = {
       'status': 'ok',
-      'version': '8.0.0-demo',
+      'version': '8.1.0-demo',
       'dependencies': {'postgres': 'demo', 'llm': 'ok', 'embed': 'ok', 'searxng': 'ok'},
       'telemetry': {'cpu_pct': 18.4, 'temp_c': 44.2, 'mem_used_gb': 26.1, 'mem_total_gb': 128.0},
     };
@@ -303,6 +319,9 @@ class AppController extends ChangeNotifier {
 
   Future<void> selectSession(String sessionId) async {
     activeSessionId = sessionId;
+    if (!isDemo) {
+      socket.bindSession(sessionId);
+    }
     notifyListeners();
     final srv = activeServer;
     if (srv == null || srv.isDemo || srv.token == null) return;
@@ -330,6 +349,7 @@ class AppController extends ChangeNotifier {
       sessions = [sess, ...sessions];
       activeSessionId = sess.id;
       messagesBySession[sess.id] = [];
+      socket.bindSession(sess.id);
       notifyListeners();
     } catch (e) {
       errorMessage = e.toString();
@@ -344,6 +364,9 @@ class AppController extends ChangeNotifier {
     messagesBySession.remove(sessionId);
     if (activeSessionId == sessionId) {
       activeSessionId = sessions.isNotEmpty ? sessions.first.id : null;
+      if (activeSessionId != null && !srv.isDemo) {
+        socket.bindSession(activeSessionId!);
+      }
     }
     notifyListeners();
     if (!srv.isDemo && srv.token != null) {
@@ -366,6 +389,7 @@ class AppController extends ChangeNotifier {
     final srv = activeServer;
     if (sid == null || srv == null) return;
 
+    final normalizedMode = chatMode == 'deep' ? 'deep_research' : chatMode;
     final list = List<ChatMessage>.from(messagesBySession[sid] ?? const []);
     final userMsg = ChatMessage(
       id: 'u-${DateTime.now().microsecondsSinceEpoch}',
@@ -377,8 +401,9 @@ class AppController extends ChangeNotifier {
       id: assistantId,
       role: 'assistant',
       content: '',
-      mode: chatMode,
+      mode: normalizedMode,
       isStreaming: true,
+      activeStatus: lang == 'en' ? 'Thinking...' : 'Düşünüyor...',
     );
     list..add(userMsg)..add(placeholder);
     messagesBySession[sid] = list;
@@ -387,7 +412,7 @@ class AppController extends ChangeNotifier {
     if (srv.isDemo) {
       await DemoService.streamDemoReply(
         prompt: msgText,
-        mode: chatMode,
+        mode: normalizedMode,
         lang: lang,
         onThought: (gear, step) => _appendThought(sid, gear, step),
         onToken: (chunk) => _appendDelta(sid, chunk),
@@ -396,19 +421,19 @@ class AppController extends ChangeNotifier {
       return;
     }
 
-    if (wsConnected && socket.sendChat(sessionId: sid, message: msgText, mode: chatMode)) {
+    if (wsConnected && socket.sendChat(sessionId: sid, message: msgText, mode: normalizedMode)) {
       _pendingStreamingSessions.add(sid);
       return;
     }
 
-    // HTTP fallback if WS disconnected
+    // REST /v1/chat fallback when WS is disconnected
     try {
       final res = await api.sendChat(
         baseUrl: srv.baseUrl,
         token: srv.token!,
         sessionId: sid,
         message: msgText,
-        mode: chatMode,
+        mode: normalizedMode,
       );
       final rawSteps = (res['thought_steps'] as List?) ?? const [];
       final rawSources = (res['sources'] as List?) ?? const [];
@@ -417,10 +442,7 @@ class AppController extends ChangeNotifier {
         fullContent: (res['response'] ?? '').toString(),
         gear: (res['gear'] as num?)?.toInt(),
         ttft: (res['ttft_ms'] as num?)?.toInt(),
-        steps: rawSteps
-            .whereType<Map<String, dynamic>>()
-            .map((t) => ThoughtStep(step: (t['step'] ?? '').toString(), detail: (t['detail'] ?? '').toString()))
-            .toList(),
+        steps: rawSteps.map((t) => t is Map ? (t['detail'] ?? t['step'] ?? '').toString() : t.toString()).toList(),
         sources: rawSources
             .whereType<Map<String, dynamic>>()
             .map((s) => ChatSource(title: (s['title'] ?? s['url'] ?? '').toString(), url: (s['url'] ?? '').toString()))
@@ -433,67 +455,104 @@ class AppController extends ChangeNotifier {
     }
   }
 
-  void _onSynapseEvent(SynapseEvent ev) {
+  Future<void> _syncPendingSessionsFallback() async {
+    final srv = activeServer;
+    if (srv == null || srv.isDemo || srv.token == null) return;
+    for (final sid in _pendingStreamingSessions.toList()) {
+      await Future.delayed(const Duration(seconds: 2));
+      if (wsConnected) continue;
+      try {
+        final msgs = await api.getSessionMessages(srv.baseUrl, srv.token!, sid);
+        if (msgs.isNotEmpty) {
+          messagesBySession[sid] = msgs;
+          _pendingStreamingSessions.remove(sid);
+          notifyListeners();
+        }
+      } catch (_) {}
+    }
+  }
+
+  void processSynapseEvent(SynapseEvent ev) {
     if (ev.eventType == 'sys.telemetry') {
       health['telemetry'] = ev.payload;
       notifyListeners();
       return;
     }
+    if (ev.eventType == 'session.updated' && !isDemo && activeServer?.token != null) {
+      final sid = (ev.payload['session_id'] ?? ev.sessionId).toString();
+      final title = (ev.payload['title'] ?? '').toString();
+      if (title.isNotEmpty) {
+        sessions = sessions
+            .map((s) => s.id == sid
+                ? ChatSession(id: s.id, title: title, channel: s.channel, messageCount: s.messageCount, updatedAt: s.updatedAt)
+                : s)
+            .toList();
+        notifyListeners();
+      }
+      api.listSessions(activeServer!.baseUrl, activeServer!.token!).then((list) {
+        sessions = list;
+        notifyListeners();
+      }).catchError((_) {});
+      return;
+    }
+
     final sid = ev.sessionId;
+    if (!messagesBySession.containsKey(sid) && sid != activeSessionId) {
+      return;
+    }
+
     if (ev.eventType == 'brain.gear_selected') {
-      final gear = (ev.payload['gear'] as num?)?.toInt();
-      _appendThought(
-        sid,
-        gear,
-        ThoughtStep(
-          step: 'gear_${gear ?? 1}',
-          detail: (ev.payload['reason'] ?? 'Gear $gear').toString(),
-          gear: gear,
-        ),
-      );
+      final gear = (ev.payload['gear'] as num?)?.toInt() ?? 1;
+      final reason = (ev.payload['reason'] ?? 'Vites $gear seçildi').toString();
+      final status = gear == 2
+          ? (lang == 'en' ? 'Analyzing with 30B...' : '30B derin analiz yapıyor...')
+          : (lang == 'en' ? 'Generating fast reply...' : '1.7B yanıtlıyor...');
+      _appendThought(sid, gear, reason, status: status);
     } else if (ev.eventType == 'brain.thought_step') {
-      _appendThought(
-        sid,
-        (ev.payload['gear'] as num?)?.toInt(),
-        ThoughtStep(
-          step: (ev.payload['step'] ?? 'step').toString(),
-          detail: (ev.payload['detail'] ?? '').toString(),
-        ),
-      );
-    } else if (ev.eventType == 'brain.token_delta' || ev.eventType == 'brain.speech_chunk') {
-      final chunk = (ev.payload['delta'] ?? ev.payload['text'] ?? ev.payload['chunk'] ?? '').toString();
+      final txt = (ev.payload['text'] ?? ev.payload['detail'] ?? '').toString().trim();
+      if (txt.isNotEmpty) {
+        _appendThought(sid, (ev.payload['gear'] as num?)?.toInt(), txt, status: txt);
+      }
+    } else if (ev.eventType == 'tool.started') {
+      final tool = (ev.payload['tool_name'] ?? 'tool').toString();
+      final label = lang == 'en' ? 'Running tool: $tool...' : 'Araç çalışıyor: $tool...';
+      _appendThought(sid, null, label, status: label);
+    } else if (ev.eventType == 'brain.token_delta') {
+      final chunk = (ev.payload['delta'] ?? ev.payload['text'] ?? '').toString();
       if (chunk.isNotEmpty) _appendDelta(sid, chunk);
     } else if (ev.eventType == 'brain.final_response') {
       _pendingStreamingSessions.remove(sid);
       final rawSources = (ev.payload['sources'] as List?) ?? const [];
+      final rawSteps = (ev.payload['thought_steps'] as List?) ?? const [];
+      final parsedSteps = rawSteps
+          .map((t) => t is Map ? (t['detail'] ?? t['text'] ?? t['step'] ?? '').toString() : t.toString())
+          .where((s) => s.trim().isNotEmpty)
+          .toList();
       _finalizeStream(
         sid,
-        fullContent: (ev.payload['response'] ?? ev.payload['text'] ?? '').toString(),
+        fullContent: (ev.payload['text'] ?? ev.payload['response'] ?? '').toString(),
         gear: (ev.payload['gear'] as num?)?.toInt(),
         ttft: (ev.payload['ttft_ms'] as num?)?.toInt(),
+        steps: parsedSteps.isNotEmpty ? parsedSteps : null,
         sources: rawSources
             .whereType<Map<String, dynamic>>()
             .map((s) => ChatSource(title: (s['title'] ?? s['url'] ?? '').toString(), url: (s['url'] ?? '').toString()))
             .toList(),
       );
-    } else if (ev.eventType == 'error') {
+    } else if (ev.eventType == 'sys.error' || ev.eventType == 'error') {
       _pendingStreamingSessions.remove(sid);
-      _finalizeStream(sid, fullContent: '⚠️ ${(ev.payload['error'] ?? 'Unknown error')}');
-    } else if (ev.eventType == 'session.updated' && !isDemo && activeServer?.token != null) {
-      api.listSessions(activeServer!.baseUrl, activeServer!.token!).then((list) {
-        sessions = list;
-        notifyListeners();
-      }).catchError((_) {});
+      _finalizeStream(sid, fullContent: '⚠️ ${(ev.payload['error'] ?? 'Sunucu hatası')}');
     }
   }
 
-  void _appendThought(String sid, int? gear, ThoughtStep step) {
+  void _appendThought(String sid, int? gear, String step, {String? status}) {
     final list = List<ChatMessage>.from(messagesBySession[sid] ?? const []);
     if (list.isEmpty || list.last.role != 'assistant') return;
     final last = list.last;
     list[list.length - 1] = last.copyWith(
       gear: gear ?? last.gear,
       thoughtSteps: [...last.thoughtSteps, step],
+      activeStatus: status ?? step,
     );
     messagesBySession[sid] = list;
     notifyListeners();
@@ -503,7 +562,11 @@ class AppController extends ChangeNotifier {
     final list = List<ChatMessage>.from(messagesBySession[sid] ?? const []);
     if (list.isEmpty || list.last.role != 'assistant') return;
     final last = list.last;
-    list[list.length - 1] = last.copyWith(content: '${last.content}$chunk', isStreaming: true);
+    list[list.length - 1] = last.copyWith(
+      content: '${last.content}$chunk',
+      isStreaming: true,
+      clearStatus: true,
+    );
     messagesBySession[sid] = list;
     notifyListeners();
   }
@@ -513,7 +576,7 @@ class AppController extends ChangeNotifier {
     String? fullContent,
     int? gear,
     int? ttft,
-    List<ThoughtStep>? steps,
+    List<String>? steps,
     List<ChatSource>? sources,
   }) {
     final list = List<ChatMessage>.from(messagesBySession[sid] ?? const []);
@@ -526,6 +589,7 @@ class AppController extends ChangeNotifier {
       thoughtSteps: steps ?? last.thoughtSteps,
       sources: sources ?? last.sources,
       isStreaming: false,
+      clearStatus: true,
     );
     messagesBySession[sid] = list;
     notifyListeners();

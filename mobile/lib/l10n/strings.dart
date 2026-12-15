@@ -8,19 +8,19 @@ class BiligStrings {
   bool get isTr => lang == 'tr';
 
   String get appSubtitle => isTr
-      ? 'Kendi Sunucunu Bağla (BYOS) · Açık Kaynak Yerel Yapay Zeka'
-      : 'Bring Your Own Server · Open-Source Sovereign AI';
+      ? 'Kendi Sunucunu Bağla · Egemen Yapay Zeka İstemcisi'
+      : 'Bring Your Own Server · Sovereign AI Client';
   String get serverUrlLabel => isTr ? 'Sunucu Adresi (URL)' : 'Server URL';
   String get serverUrlHint => 'https://bilig.example.com';
-  String get serverNameLabel => isTr ? 'Sunucu Adı (İsteğe Bağlı)' : 'Server Label (Optional)';
-  String get inviteKeyLabel => isTr ? 'Sunucu Davet Anahtarı (Invite Key)' : 'Server Invite Key (Optional)';
+  String get serverNameLabel => isTr ? 'Etiket (İsteğe Bağlı)' : 'Label (Optional)';
+  String get inviteKeyLabel => isTr ? 'Davet Anahtarı (Invite Key)' : 'Server Invite Key';
   String get inviteKeyHint => 'blg-...';
-  String get connectBtn => isTr ? 'Sunucuyu Doğrula & Bağlan' : 'Verify & Connect Server';
-  String get tryDemoBtn => isTr ? 'Çevrimdışı Demo Modunu Dene' : 'Try Offline Demo Mode';
+  String get connectBtn => isTr ? 'Bağlan' : 'Connect';
+  String get tryDemoBtn => isTr ? 'Çevrimdışı Demo Modu' : 'Offline Demo Mode';
   String get savedServersTitle => isTr ? 'Kayıtlı Sunucular' : 'Saved Servers';
   String get demoBanner => isTr
-      ? 'Demo Modu Aktif — Yanıtlar cihaz içinde simüle edilir.'
-      : 'Demo Mode Active — Responses are simulated locally on-device.';
+      ? 'Demo Modu — Yanıtlar cihaz içinde simüle edilir'
+      : 'Demo Mode — Responses simulated locally';
 
   String get loginTab => isTr ? 'Giriş Yap' : 'Sign In';
   String get registerTab => isTr ? 'Kayıt Ol' : 'Create Account';
@@ -32,36 +32,49 @@ class BiligStrings {
   String get chatTab => isTr ? 'Sohbet' : 'Chat';
   String get operatorTab => isTr ? 'Komuta' : 'Operator';
   String get newChat => isTr ? 'Yeni Sohbet' : 'New Chat';
-  String get searchChats => isTr ? 'Sohbetlerde ara...' : 'Search conversations...';
-  String get composerHint => isTr ? 'BILIG çekirdeğine sor veya araştır...' : 'Ask BILIG or run deep research...';
-  String get thinkingTrace => isTr ? 'Düşünce Zinciri' : 'Thinking Trace';
+  String get searchChats => isTr ? 'Sohbetlerde ara...' : 'Search chats...';
+  String get composerHint => isTr ? 'BILIG ile konuş...' : 'Message BILIG...';
+  String get thinkingTrace => isTr ? 'Düşünce & Araç Adımları' : 'Thinking & Tool Trace';
   String get sourcesTitle => isTr ? 'Kaynaklar' : 'Sources';
-  String get emptyChatTitle => isTr ? 'Egemen Yerel Yapay Zeka Hazır' : 'Sovereign Local AI Ready';
+  String get emptyChatTitle => isTr ? 'Nasıl yardımcı olabilirim?' : 'How can I help today?';
   String get emptyChatSub => isTr
-      ? 'Hızlı yanıt için 1.7B Vites 1, kodlama & derin araştırma için 30B Vites 2 otomatik devreye girer.'
-      : 'Gear 1 (1.7B) handles instant queries; Gear 2 (30B) drives coding & deep research.';
+      ? 'Anlık sorular 1.7B hızlı vitesten, derin araştırma ve kodlama görevleri 30B çekirdekten akar.'
+      : 'Instant queries run on Gear 1 (1.7B); coding and web-grounded research scale to Gear 2 (30B).';
 
-  String get modeAuto => isTr ? 'Oto Vites' : 'Auto';
+  List<(String, String)> get starterPrompts => isTr
+      ? const [
+          ('Şehir & Rota Rehberi', 'Yarın Aydın Efeler’de gezilecek en güzel yerler ve mekanlar nereler?'),
+          ('Sistem & Kod Mimarisi', 'Python FastAPI uygulamasında sliding-window rate limiter nasıl tasarlanır?'),
+          ('Derin Web Araştırması', 'Yerel LLM çıkarımında Vulkan RADV vs ROCm performans farklarını özetle.'),
+          ('Hızlı Kod İncelemesi', 'Async WebSocket istemcisinde exponential backoff reconnect örneği yaz.'),
+        ]
+      : const [
+          ('Local City Guide', 'What are the top spots and historic places to visit tomorrow in Istanbul?'),
+          ('System Architecture', 'How do I design a clean sliding-window rate limiter in Python FastAPI?'),
+          ('Deep Research', 'Compare Vulkan RADV vs ROCm for local quantized MoE LLM inference.'),
+          ('Code Snippet', 'Write a clean exponential backoff reconnect helper for Dart WebSocket.'),
+        ];
+
+  String get modeAuto => isTr ? 'Oto' : 'Auto';
   String get modeFast => isTr ? 'Hızlı 1.7B' : 'Fast 1.7B';
   String get modeDeep => isTr ? 'Derin Araştırma' : 'Deep Research';
 
-  String get settingsTitle => isTr ? 'Ayarlar & Güvenlik' : 'Settings & Security';
+  String get settingsTitle => isTr ? 'Ayarlar' : 'Settings';
   String get languageLabel => isTr ? 'Dil' : 'Language';
   String get themeLabel => isTr ? 'Tema' : 'Theme';
-  String get changePassword => isTr ? 'Şifre Değiştir' : 'Change Password';
   String get logout => isTr ? 'Çıkış Yap' : 'Sign Out';
-  String get deleteAccount => isTr ? 'Hesabımı Sil' : 'Delete My Account';
+  String get deleteAccount => isTr ? 'Hesabımı Sil' : 'Delete Account';
   String get deleteAccountConfirm => isTr
       ? 'Bu sunucudaki hesabınız ve oturumlarınız kalıcı olarak silinecek. Devam edilsin mi?'
       : 'Your account and sessions on this server will be permanently deleted. Continue?';
   String get cancel => isTr ? 'İptal' : 'Cancel';
   String get confirm => isTr ? 'Onayla' : 'Confirm';
 
-  String get telemetryTitle => isTr ? 'Canlı Çekirdek Telemetrisi' : 'Live Brain Telemetry';
-  String get specialistsTitle => isTr ? '7 Öztürkçe Uzman Kadro' : '7 Autonomous Specialists';
+  String get telemetryTitle => isTr ? 'Sistem Telemetrisi' : 'System Telemetry';
+  String get specialistsTitle => isTr ? '7 Otonom Uzman Kadro' : '7 Autonomous Specialists';
   String get missionsTitle => isTr ? 'Aktif Görevler & CEO Onayı' : 'Missions & CEO Approvals';
   String get usersTitle => isTr ? 'Kullanıcı Analitikleri' : 'User Analytics';
-  String get inviteCardTitle => isTr ? 'Cloudflare Davet Anahtarı & Eşleştirme' : 'Invite Key & Pairing';
+  String get inviteCardTitle => isTr ? 'Davet Anahtarı & Eşleştirme' : 'Invite Key & Pairing';
   String get rotateKey => isTr ? 'Anahtarı Yenile' : 'Rotate Key';
   String get copy => isTr ? 'Kopyala' : 'Copy';
   String get copied => isTr ? 'Kopyalandı' : 'Copied';

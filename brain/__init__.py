@@ -1,3 +1,3 @@
 """BILIG 32 GB Local Dual-LLM Autonomous AI OS & Engineering Brain."""
 
-__version__ = "8.0.2"
+__version__ = "8.1.0"

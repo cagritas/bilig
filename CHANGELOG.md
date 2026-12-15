@@ -13,6 +13,17 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ---
 
+## [8.1.0] - 2026-12-16
+
+WebSocket Chat Stream Fix, Minimal Editorial App Redesign & Custom BILIG Branding
+
+### Fixed & Improved
+- **WebSocket Chat Execution (`mobile/lib/services/synapse_socket.dart`, `mobile/lib/state/app_controller.dart`):** Fixed `sendChat` to emit the canonical `{"type": "user.input", "payload": {...}}` envelope and `{"type": "session.bind", "payload": {"session_id": ...}}` on session switch/reconnect, aligned Deep Research mode to `"deep_research"`, deduplicated streaming deltas (`brain.token_delta` + `tool.started` + `brain.thought_step`), and handled `sys.error` cleanly.
+- **Theme Context & Single-Header Shell (`mobile/lib/main.dart`, `mobile/lib/theme/bilig_themes.dart`):** Moved `_HomeWorkspaceShell` inside `MaterialApp` so Material 3 `AppBar` / surfaces never inherit Flutter's default pink fallback palette, replaced the double header/drawer bars with one clean collapsible sidebar shell, and added `Enter`-to-send / `Shift+Enter`-newline desktop keyboard handling.
+- **Custom Geometric Logo & Modern Editorial UI (`mobile/lib/widgets/bilig_logo.dart`, `mobile/lib/screens/*`, `brain/showcase/favicon.png`):** Generated bespoke hexagonal neural `BILIG` launcher icons across macOS, iOS, Android, and Showcase favicon, added vector `BiligLogo`, starter prompt cards, copyable open assistant replies, and visual theme swatches.
+
+---
+
 ## [8.0.2] - 2026-12-16
 
 Pure ASCII Brand & Specialist Callsigns Consistency (`BILIG`, `ETKIN`, `KESKIN`)

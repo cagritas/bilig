@@ -109,7 +109,7 @@ class DiscoveryInfo {
     return DiscoveryInfo(
       brand: (json['brand'] ?? 'BILIG').toString(),
       instanceName: (json['instance_name'] ?? 'BILIG Sovereign AI').toString(),
-      version: (json['version'] ?? '8.0.0').toString(),
+      version: (json['version'] ?? '8.1.0').toString(),
       capabilities: ((json['capabilities'] as List?) ?? const [])
           .map((e) => e.toString())
           .toList(),
@@ -144,7 +144,7 @@ class AuthStatusInfo {
       inviteRequiredForRegistration: json['invite_required_for_registration'] == true,
       tunnelInviteRequired: json['tunnel_invite_required'] == true,
       instanceName: (json['instance_name'] ?? 'BILIG Sovereign AI').toString(),
-      version: (json['version'] ?? '8.0.0').toString(),
+      version: (json['version'] ?? '8.1.0').toString(),
     );
   }
 }
@@ -171,6 +171,16 @@ class BiligUser {
   });
 
   bool get isAdmin => role == 'admin';
+
+  String get initials {
+    final clean = displayName.trim().isNotEmpty ? displayName.trim() : username.trim();
+    if (clean.isEmpty) return 'U';
+    final parts = clean.split(RegExp(r'\s+')).where((e) => e.isNotEmpty).toList();
+    if (parts.length >= 2) {
+      return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
+    }
+    return clean.substring(0, clean.length >= 2 ? 2 : 1).toUpperCase();
+  }
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -235,14 +245,6 @@ class ChatSession {
   }
 }
 
-class ThoughtStep {
-  final String step;
-  final String detail;
-  final int? gear;
-
-  const ThoughtStep({required this.step, required this.detail, this.gear});
-}
-
 class ChatSource {
   final String title;
   final String url;
@@ -257,9 +259,10 @@ class ChatMessage {
   final int? gear;
   final String? mode;
   final int? ttftMs;
-  final List<ThoughtStep> thoughtSteps;
+  final List<String> thoughtSteps;
   final List<ChatSource> sources;
   final bool isStreaming;
+  final String? activeStatus;
 
   const ChatMessage({
     required this.id,
@@ -271,6 +274,7 @@ class ChatMessage {
     this.thoughtSteps = const [],
     this.sources = const [],
     this.isStreaming = false,
+    this.activeStatus,
   });
 
   ChatMessage copyWith({
@@ -278,9 +282,11 @@ class ChatMessage {
     int? gear,
     String? mode,
     int? ttftMs,
-    List<ThoughtStep>? thoughtSteps,
+    List<String>? thoughtSteps,
     List<ChatSource>? sources,
     bool? isStreaming,
+    String? activeStatus,
+    bool clearStatus = false,
   }) {
     return ChatMessage(
       id: id,
@@ -292,7 +298,20 @@ class ChatMessage {
       thoughtSteps: thoughtSteps ?? this.thoughtSteps,
       sources: sources ?? this.sources,
       isStreaming: isStreaming ?? this.isStreaming,
+      activeStatus: clearStatus ? null : (activeStatus ?? this.activeStatus),
     );
+  }
+
+  static List<String> _parseThoughts(dynamic raw) {
+    if (raw is! List) return const [];
+    return raw.map((item) {
+      if (item is Map) {
+        final step = (item['step'] ?? '').toString();
+        final detail = (item['detail'] ?? item['text'] ?? '').toString();
+        return detail.isNotEmpty ? detail : step;
+      }
+      return item.toString();
+    }).where((s) => s.trim().isNotEmpty).toList();
   }
 
   factory ChatMessage.fromJson(Map<String, dynamic> json) {
@@ -306,6 +325,7 @@ class ChatMessage {
       gear: (meta['gear'] as num?)?.toInt(),
       mode: meta['mode']?.toString(),
       ttftMs: (meta['ttft_ms'] as num?)?.toInt(),
+      thoughtSteps: _parseThoughts(meta['thought_steps']),
       sources: rawSources
           .whereType<Map<String, dynamic>>()
           .map((s) => ChatSource(

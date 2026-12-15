@@ -59,30 +59,26 @@ class DemoService {
     required String prompt,
     required String mode,
     required String lang,
-    required void Function(int gear, ThoughtStep step) onThought,
+    required void Function(int gear, String step) onThought,
     required void Function(String chunk) onToken,
     required void Function(int gear, int ttftMs) onDone,
   }) async {
-    final useDeep = mode == 'deep' || prompt.length > 60;
+    final useDeep = mode == 'deep_research' || mode == 'deep' || prompt.length > 60;
     final gear = useDeep ? 2 : 1;
     onThought(
       gear,
-      ThoughtStep(
-        step: useDeep ? 'cortex_gear_2' : 'cortex_gear_1',
-        detail: useDeep
-            ? (lang == 'en' ? 'Routing to Qwen3-Coder 30B + Hippocampus Demo' : 'Qwen3-Coder 30B Vites 2 seçildi')
-            : (lang == 'en' ? 'Routing to Qwen3-1.7B Fast Gear' : 'Qwen3-1.7B Hızlı Vites seçildi'),
-        gear: gear,
-      ),
+      useDeep
+          ? (lang == 'en' ? 'Routing to Qwen3-Coder 30B + Hippocampus Demo' : 'Qwen3-Coder 30B Vites 2 seçildi')
+          : (lang == 'en' ? 'Routing to Qwen3-1.7B Fast Gear' : 'Qwen3-1.7B Hızlı Vites seçildi'),
     );
     await Future.delayed(const Duration(milliseconds: 220));
     final reply = lang == 'en'
-        ? 'Here is a simulated **Gear $gear** response in Offline Demo Mode for:\n> "$prompt"\n\n```dart\n// Self-host BILIG on Linux / Mac & pair via BYOS:\nfinal endpoint = "https://your-bilig-server.example.com";\n```\n\nConnect a live `BILIG Brain v8.0.0` node to unlock real local 30B inference.'
-        : 'Çevrimdışı Demo Modunda **Vites $gear** ile üretilen örnek yanıt:\n> "$prompt"\n\n```bash\n# Kendi sunucuna BILIG kurup uygulamayı bağlamak için:\n./infra/brain_stack/setup_cloudflare_tunnel.sh bilig.example.com\n```\n\nGerçek yerel 30B / 1.7B çıkarım için kendi **BILIG v8.0.2** sunucunu bağlayabilirsin.';
+        ? 'Here is a simulated **Gear $gear** response in Offline Demo Mode for:\n> "$prompt"\n\n```dart\n// Self-host BILIG on Linux / Mac & pair via BYOS:\nfinal endpoint = "https://your-bilig-server.example.com";\n```\n\nConnect a live `BILIG Brain v8.1.0` node to unlock real local 30B inference.'
+        : 'Çevrimdışı Demo Modunda **Vites $gear** ile üretilen örnek yanıt:\n> "$prompt"\n\n```bash\n# Kendi sunucuna BILIG kurup uygulamayı bağlamak için:\n./infra/brain_stack/setup_cloudflare_tunnel.sh bilig.example.com\n```\n\nGerçek yerel 30B / 1.7B çıkarım için kendi **BILIG v8.1.0** sunucunu bağlayabilirsin.';
 
     final words = reply.split(' ');
     for (var i = 0; i < words.length; i++) {
-      await Future.delayed(const Duration(milliseconds: 28));
+      await Future.delayed(const Duration(milliseconds: 24));
       onToken((i == 0 ? '' : ' ') + words[i]);
     }
     onDone(gear, useDeep ? 420 : 135);

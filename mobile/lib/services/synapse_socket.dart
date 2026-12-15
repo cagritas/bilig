@@ -31,6 +31,7 @@ class SynapseSocket {
   int _backoffSec = 1;
   String? _baseUrl;
   String? _token;
+  String? _boundSessionId;
   bool _connected = false;
 
   final _eventsCtrl = StreamController<SynapseEvent>.broadcast();
@@ -40,10 +41,13 @@ class SynapseSocket {
   Stream<bool> get connectionState => _stateCtrl.stream;
   bool get isConnected => _connected;
 
-  void connect(String baseUrl, String token) {
+  void connect(String baseUrl, String token, {String? sessionId}) {
     _disposed = false;
     _baseUrl = BiligApi.normalizeServerUrl(baseUrl);
     _token = token;
+    if (sessionId != null && sessionId.isNotEmpty) {
+      _boundSessionId = sessionId;
+    }
     _backoffSec = 1;
     _closeActiveSocket();
     _dial();
@@ -74,17 +78,24 @@ class SynapseSocket {
     if (_disposed || _baseUrl == null || _token == null) return;
     final parsed = Uri.parse(_baseUrl!);
     final wsScheme = parsed.scheme == 'https' ? 'wss' : 'ws';
+    final params = <String, String>{
+      'mode': 'session',
+      'token': _token!,
+    };
+    if (_boundSessionId != null && _boundSessionId!.isNotEmpty) {
+      params['session_id'] = _boundSessionId!;
+    }
     final wsUri = parsed.replace(
       scheme: wsScheme,
       path: '/ws/synapse',
-      queryParameters: {'mode': 'session', 'token': _token!},
+      queryParameters: params,
     );
 
     try {
       final ws = await WebSocket.connect(
         wsUri.toString(),
         headers: {'X-Bilig-Token': _token!},
-      ).timeout(const Duration(seconds: 10));
+      ).timeout(const Duration(seconds: 12));
       if (_disposed) {
         await ws.close();
         return;
@@ -92,6 +103,9 @@ class SynapseSocket {
       _ws = ws;
       _backoffSec = 1;
       _setConnected(true);
+      if (_boundSessionId != null && _boundSessionId!.isNotEmpty) {
+        bindSession(_boundSessionId!);
+      }
       ws.listen(
         (raw) {
           if (raw is String && raw.isNotEmpty) {
@@ -121,25 +135,56 @@ class SynapseSocket {
     _reconnectTimer = Timer(delay, _dial);
   }
 
-  bool sendChat({
-    required String sessionId,
-    required String message,
-    required String mode,
-  }) {
+  bool bindSession(String sessionId) {
+    _boundSessionId = sessionId;
     if (_ws == null || !_connected) return false;
     try {
-      _ws!.add(jsonEncode({
-        'type': 'chat.send',
-        'session_id': sessionId,
-        'message': message,
-        'mode': mode,
-        'channel': 'mobile',
-      }));
+      _ws!.add(buildBindSessionFrame(sessionId));
       return true;
     } catch (_) {
       return false;
     }
   }
+
+  bool sendChat({
+    required String sessionId,
+    required String message,
+    required String mode,
+  }) {
+    _boundSessionId = sessionId;
+    if (_ws == null || !_connected) return false;
+    try {
+      _ws!.add(buildUserInputFrame(
+        sessionId: sessionId,
+        message: message,
+        mode: mode,
+      ));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static String buildBindSessionFrame(String sessionId) => jsonEncode({
+        'type': 'session.bind',
+        'payload': {'session_id': sessionId},
+      });
+
+  static String buildUserInputFrame({
+    required String sessionId,
+    required String message,
+    required String mode,
+  }) =>
+      jsonEncode({
+        'type': 'user.input',
+        'payload': {
+          'session_id': sessionId,
+          'message': message,
+          'mode': mode == 'deep' ? 'deep_research' : mode,
+          'channel': 'mobile',
+          'allow_antigravity': true,
+        },
+      });
 
   void dispose() {
     disconnect();
