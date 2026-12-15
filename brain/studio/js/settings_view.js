@@ -89,6 +89,8 @@ export class SettingsView {
     document.getElementById("btn-copy-invite-key")?.addEventListener("click", () => this.copyInviteValue("invite_key"));
     document.getElementById("btn-copy-pairing-uri")?.addEventListener("click", () => this.copyInviteValue("pairing_uri"));
     document.getElementById("btn-rotate-invite-key")?.addEventListener("click", () => this.rotateInviteKey());
+    document.getElementById("btn-save-gemini")?.addEventListener("click", () => this.saveGeminiConfig());
+    document.getElementById("btn-test-gemini")?.addEventListener("click", () => this.testGeminiConfig());
     document.getElementById("btn-reset-ui-prefs")?.addEventListener("click", () => {
       this.prefs = resetUiPrefs();
       this.syncUiFromPrefs();
@@ -141,6 +143,7 @@ export class SettingsView {
       this.loadBackendSettings(),
       this.refreshConnectionHealth(),
       this.loadInviteInfo(),
+      this.loadGeminiInfo(),
     ]);
   }
 
@@ -246,6 +249,56 @@ export class SettingsView {
       }
       playUiSfx("chime");
       this.ctx.toast("Sunucu Davet Anahtarı yenilendi!", "info");
+    } catch (err) {
+      this.ctx.toast(err.message, "error");
+    }
+  }
+
+  async loadGeminiInfo() {
+    try {
+      const data = await this.ctx.api("/v1/admin/gemini");
+      const maskEl = document.getElementById("set-gemini-masked");
+      if (maskEl) {
+        maskEl.textContent = data.configured ? `${data.masked_key} (Aktif)` : "Anahtar girilmedi (Yerel Qwen3)";
+      }
+      const pEl = document.getElementById("be-prioritize-gemini-users");
+      if (pEl) pEl.checked = Boolean(data.prioritize_gemini_for_users);
+      const mEl = document.getElementById("be-gemini-model");
+      if (mEl && data.gemini_api_model) mEl.value = data.gemini_api_model;
+    } catch {
+      // Non-admin or unauthenticated
+    }
+  }
+
+  async saveGeminiConfig() {
+    const keyInp = document.getElementById("be-gemini-api-key");
+    const payload = {
+      gemini_api_model: (document.getElementById("be-gemini-model")?.value || "gemini-2.5-flash").trim(),
+      prioritize_gemini_for_users: Boolean(document.getElementById("be-prioritize-gemini-users")?.checked ?? true),
+    };
+    const rawKey = (keyInp?.value || "").trim();
+    if (rawKey) payload.api_key = rawKey;
+    try {
+      await this.ctx.api("/v1/admin/gemini", { method: "PUT", body: payload });
+      if (keyInp) keyInp.value = "";
+      await this.loadGeminiInfo();
+      playUiSfx("chime");
+      this.ctx.toast("Gemini AI Studio ayarları kaydedildi!", "info");
+    } catch (err) {
+      this.ctx.toast(err.message, "error");
+    }
+  }
+
+  async testGeminiConfig() {
+    const rawKey = (document.getElementById("be-gemini-api-key")?.value || "").trim();
+    const model = (document.getElementById("be-gemini-model")?.value || "gemini-2.5-flash").trim();
+    try {
+      const res = await this.ctx.api("/v1/admin/gemini/test", {
+        method: "POST",
+        body: { api_key: rawKey || null, model },
+      });
+      playUiSfx("chime");
+      this.ctx.toast(`Gemini bağlantı başarılı (${res.model}, ${res.latency_ms} ms)`, "info");
     } catch (err) {
       this.ctx.toast(err.message, "error");
     }

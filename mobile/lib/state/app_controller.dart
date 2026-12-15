@@ -46,6 +46,7 @@ class AppController extends ChangeNotifier {
   List<CompanyMission> missions = [];
   List<AdminUserAnalytics> usersAnalytics = [];
   Map<String, dynamic> inviteInfo = {};
+  Map<String, dynamic> geminiAdminInfo = {};
 
   StreamSubscription<SynapseEvent>? _wsSub;
   StreamSubscription<bool>? _wsStateSub;
@@ -441,6 +442,7 @@ class AppController extends ChangeNotifier {
         sid,
         fullContent: (res['response'] ?? '').toString(),
         gear: (res['gear'] as num?)?.toInt(),
+        modelUsed: res['model_used']?.toString(),
         ttft: (res['ttft_ms'] as num?)?.toInt(),
         steps: rawSteps.map((t) => t is Map ? (t['detail'] ?? t['step'] ?? '').toString() : t.toString()).toList(),
         sources: rawSources
@@ -532,6 +534,7 @@ class AppController extends ChangeNotifier {
         sid,
         fullContent: (ev.payload['text'] ?? ev.payload['response'] ?? '').toString(),
         gear: (ev.payload['gear'] as num?)?.toInt(),
+        modelUsed: ev.payload['model_used']?.toString(),
         ttft: (ev.payload['ttft_ms'] as num?)?.toInt(),
         steps: parsedSteps.isNotEmpty ? parsedSteps : null,
         sources: rawSources
@@ -575,6 +578,7 @@ class AppController extends ChangeNotifier {
     String sid, {
     String? fullContent,
     int? gear,
+    String? modelUsed,
     int? ttft,
     List<String>? steps,
     List<ChatSource>? sources,
@@ -585,6 +589,7 @@ class AppController extends ChangeNotifier {
     list[list.length - 1] = last.copyWith(
       content: (fullContent != null && fullContent.isNotEmpty) ? fullContent : last.content,
       gear: gear ?? last.gear,
+      modelUsed: modelUsed ?? last.modelUsed,
       ttftMs: ttft ?? last.ttftMs,
       thoughtSteps: steps ?? last.thoughtSteps,
       sources: sources ?? last.sources,
@@ -605,14 +610,44 @@ class AppController extends ChangeNotifier {
         api.listMissions(srv.baseUrl, srv.token!),
         api.listUsersAnalytics(srv.baseUrl, srv.token!),
         api.fetchInvite(srv.baseUrl, srv.token!),
+        api.fetchGeminiAdmin(srv.baseUrl, srv.token!),
       ]);
       health = results[0] as Map<String, dynamic>;
       agents = results[1] as List<SpecialistAgent>;
       missions = results[2] as List<CompanyMission>;
       usersAnalytics = results[3] as List<AdminUserAnalytics>;
       inviteInfo = results[4] as Map<String, dynamic>;
+      geminiAdminInfo = results[5] as Map<String, dynamic>;
       notifyListeners();
     } catch (_) {}
+  }
+
+  Future<Map<String, dynamic>> saveGeminiConfig({
+    String? apiKey,
+    bool clearKey = false,
+    String? model,
+    bool? prioritizeUsers,
+  }) async {
+    final srv = activeServer;
+    if (srv == null || srv.isDemo || srv.token == null) return geminiAdminInfo;
+    geminiAdminInfo = await api.saveGeminiAdmin(
+      srv.baseUrl,
+      srv.token!,
+      apiKey: apiKey,
+      clearKey: clearKey,
+      model: model,
+      prioritizeUsers: prioritizeUsers,
+    );
+    notifyListeners();
+    return geminiAdminInfo;
+  }
+
+  Future<Map<String, dynamic>> testGeminiConfig({String? apiKey, String? model}) async {
+    final srv = activeServer;
+    if (srv == null || srv.isDemo || srv.token == null) {
+      return {'ok': true, 'model': 'demo-gemini', 'latency_ms': 42};
+    }
+    return api.testGeminiAdmin(srv.baseUrl, srv.token!, apiKey: apiKey, model: model);
   }
 
   Future<String> consultAgent(String agentId, String prompt) async {

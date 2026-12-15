@@ -294,4 +294,35 @@ class BiligApi {
   Future<Map<String, dynamic>> rotateInvite(String baseUrl, String token) {
     return _request(baseUrl, 'POST', '/v1/admin/invite/rotate', token: token);
   }
+
+  Future<Map<String, dynamic>> fetchGeminiAdmin(String baseUrl, String token) {
+    return _request(baseUrl, 'GET', '/v1/admin/gemini', token: token);
+  }
+
+  Future<Map<String, dynamic>> saveGeminiAdmin(
+    String baseUrl,
+    String token, {
+    String? apiKey,
+    bool clearKey = false,
+    String? model,
+    bool? prioritizeUsers,
+  }) {
+    final body = <String, dynamic>{'clear_key': clearKey};
+    if (apiKey != null && apiKey.trim().isNotEmpty) body['api_key'] = apiKey.trim();
+    if (model != null && model.trim().isNotEmpty) body['gemini_api_model'] = model.trim();
+    if (prioritizeUsers != null) body['prioritize_gemini_for_users'] = prioritizeUsers;
+    return _request(baseUrl, 'PUT', '/v1/admin/gemini', token: token, body: body);
+  }
+
+  Future<Map<String, dynamic>> testGeminiAdmin(
+    String baseUrl,
+    String token, {
+    String? apiKey,
+    String? model,
+  }) {
+    final body = <String, dynamic>{};
+    if (apiKey != null && apiKey.trim().isNotEmpty) body['api_key'] = apiKey.trim();
+    if (model != null && model.trim().isNotEmpty) body['model'] = model.trim();
+    return _request(baseUrl, 'POST', '/v1/admin/gemini/test', token: token, body: body);
+  }
 }

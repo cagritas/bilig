@@ -258,6 +258,7 @@ class ChatMessage {
   final String content;
   final int? gear;
   final String? mode;
+  final String? modelUsed;
   final int? ttftMs;
   final List<String> thoughtSteps;
   final List<ChatSource> sources;
@@ -270,6 +271,7 @@ class ChatMessage {
     required this.content,
     this.gear,
     this.mode,
+    this.modelUsed,
     this.ttftMs,
     this.thoughtSteps = const [],
     this.sources = const [],
@@ -281,6 +283,7 @@ class ChatMessage {
     String? content,
     int? gear,
     String? mode,
+    String? modelUsed,
     int? ttftMs,
     List<String>? thoughtSteps,
     List<ChatSource>? sources,
@@ -294,6 +297,7 @@ class ChatMessage {
       content: content ?? this.content,
       gear: gear ?? this.gear,
       mode: mode ?? this.mode,
+      modelUsed: modelUsed ?? this.modelUsed,
       ttftMs: ttftMs ?? this.ttftMs,
       thoughtSteps: thoughtSteps ?? this.thoughtSteps,
       sources: sources ?? this.sources,
@@ -324,6 +328,7 @@ class ChatMessage {
       content: (json['content'] ?? '').toString(),
       gear: (meta['gear'] as num?)?.toInt(),
       mode: meta['mode']?.toString(),
+      modelUsed: meta['model_used']?.toString(),
       ttftMs: (meta['ttft_ms'] as num?)?.toInt(),
       thoughtSteps: _parseThoughts(meta['thought_steps']),
       sources: rawSources

@@ -16,6 +16,15 @@ class OperatorScreen extends StatefulWidget {
 
 class _OperatorScreenState extends State<OperatorScreen> {
   bool _copiedInvite = false;
+  final TextEditingController _geminiKeyCtrl = TextEditingController();
+  bool _geminiBusy = false;
+  String? _geminiStatus;
+
+  @override
+  void dispose() {
+    _geminiKeyCtrl.dispose();
+    super.dispose();
+  }
 
   Future<void> _openConsultDialog(SpecialistAgent agent, BiligStrings s, BiligPalette palette) async {
     final ctrl = TextEditingController();
@@ -132,6 +141,118 @@ class _OperatorScreenState extends State<OperatorScreen> {
                     palette: palette,
                   ),
                 ],
+              ),
+              const SizedBox(height: 24),
+              Text(
+                widget.controller.lang == 'en'
+                    ? 'Gemini AI Studio (User Priority Engine)'
+                    : 'Gemini AI Studio (User Öncelik Motoru)',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: palette.textMuted),
+              ),
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: palette.bgSurface,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: palette.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            widget.controller.geminiAdminInfo['configured'] == true
+                                ? 'Aktif: ${widget.controller.geminiAdminInfo['masked_key']} (${widget.controller.geminiAdminInfo['gemini_api_model'] ?? 'gemini-2.5-flash'})'
+                                : (widget.controller.lang == 'en'
+                                    ? 'No API key set — users fallback to local Qwen3'
+                                    : 'Anahtar girilmedi — tüm sohbetler yerel Qwen3 ile çalışıyor'),
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: widget.controller.geminiAdminInfo['configured'] == true
+                                  ? const Color(0xFF10B981)
+                                  : palette.textMuted,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Switch(
+                          value: widget.controller.geminiAdminInfo['prioritize_gemini_for_users'] != false,
+                          onChanged: widget.controller.isDemo || _geminiBusy
+                              ? null
+                              : (val) async {
+                                  await widget.controller.saveGeminiConfig(prioritizeUsers: val);
+                                },
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _geminiKeyCtrl,
+                            obscureText: true,
+                            autocorrect: false,
+                            decoration: InputDecoration(
+                              isDense: true,
+                              hintText: 'Google AI Studio API Key (aistudio.google.com)',
+                              prefixIcon: Icon(Icons.auto_awesome_rounded, size: 17, color: palette.accentSecondary),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        FilledButton(
+                          onPressed: _geminiBusy || widget.controller.isDemo
+                              ? null
+                              : () async {
+                                  setState(() {
+                                    _geminiBusy = true;
+                                    _geminiStatus = null;
+                                  });
+                                  try {
+                                    final typedKey = _geminiKeyCtrl.text.trim();
+                                    await widget.controller.saveGeminiConfig(
+                                      apiKey: typedKey.isNotEmpty ? typedKey : null,
+                                      prioritizeUsers: true,
+                                    );
+                                    final ping = await widget.controller.testGeminiConfig(
+                                      apiKey: typedKey.isNotEmpty ? typedKey : null,
+                                    );
+                                    _geminiKeyCtrl.clear();
+                                    if (mounted) {
+                                      setState(() => _geminiStatus =
+                                          'Bağlantı başarılı (${ping['model']}, ${ping['latency_ms']} ms)');
+                                    }
+                                  } catch (e) {
+                                    if (mounted) setState(() => _geminiStatus = e.toString());
+                                  } finally {
+                                    if (mounted) setState(() => _geminiBusy = false);
+                                  }
+                                },
+                          child: _geminiBusy
+                              ? const SizedBox(
+                                  width: 15,
+                                  height: 15,
+                                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                )
+                              : Text(widget.controller.lang == 'en' ? 'Save & Test' : 'Kaydet & Test Et'),
+                        ),
+                      ],
+                    ),
+                    if (_geminiStatus != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        _geminiStatus!,
+                        style: TextStyle(fontSize: 12, color: palette.accentSecondary),
+                      ),
+                    ],
+                  ],
+                ),
               ),
               const SizedBox(height: 24),
               Text(s.inviteCardTitle, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: palette.textMuted)),

@@ -1,7 +1,7 @@
 # BILIG — Autonomous Local AI Software Company & Edge Systems Workstation
 
 [![CI](https://img.shields.io/github/actions/workflow/status/cagritas/bilig/ci.yml?branch=main&label=CI&color=00c48c)](https://github.com/cagritas/bilig/actions/workflows/ci.yml)
-[![Version v8.1.0](https://img.shields.io/badge/Version-v8.1.0-ff1f3d.svg)](CHANGELOG.md)
+[![Version v8.2.0](https://img.shields.io/badge/Version-v8.2.0-ff1f3d.svg)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-3776AB.svg)](LICENSE)
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB.svg)](https://www.python.org/)
 [![Vulkan 1.4 MoE](https://img.shields.io/badge/Vulkan-1.4%20RADV%20Renoir-AC162C.svg)](infra/brain_stack/systemd/jarvis-llm.service)

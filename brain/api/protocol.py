@@ -84,6 +84,6 @@ class ChatRequest(BaseModel):
     session_id: str | None = None
     channel: str = "cli"
     allow_antigravity: bool = True
-    mode: Literal["auto", "fast", "deep_research"] = "auto"
+    mode: Literal["auto", "fast", "deep_research", "gemini"] = "auto"
     project_slug: str | None = None
     workspace_context: dict[str, Any] | None = None

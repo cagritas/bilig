@@ -41,6 +41,7 @@ from brain.config import (
     ensure_hud_token,
     ensure_invite_key,
     get_settings,
+    load_gemini_api_key,
     rotate_invite_key,
 )
 from brain.core.cortex_router import CortexRouter
@@ -192,6 +193,8 @@ class RuntimeSettingsPatchRequest(BaseModel):
     public_base_url: str | None = Field(default=None, max_length=200)
     require_invite_for_registration: bool | None = None
     require_invite_for_tunnel_login: bool | None = None
+    prioritize_gemini_for_users: bool | None = None
+    gemini_api_model: str | None = Field(default=None, max_length=64)
 
 
 _PROXY_INDICATOR_HEADERS = (
@@ -469,6 +472,9 @@ class BrainRuntime:
             "public_base_url": s.public_base_url,
             "require_invite_for_registration": s.require_invite_for_registration,
             "require_invite_for_tunnel_login": s.require_invite_for_tunnel_login,
+            "prioritize_gemini_for_users": s.prioritize_gemini_for_users,
+            "gemini_api_model": s.gemini_api_model,
+            "gemini_configured": bool(load_gemini_api_key(s)),
             "llm_model_name": s.llm_model_name,
             "fast_llm_model_name": s.fast_llm_model_name,
             "embed_model_name": s.embed_model_name,
@@ -511,6 +517,8 @@ class BrainRuntime:
             "public_base_url",
             "require_invite_for_registration",
             "require_invite_for_tunnel_login",
+            "prioritize_gemini_for_users",
+            "gemini_api_model",
         }
         prev_nightly = bool(self.settings.enable_nightly_rnd)
         for k, v in patch.items():

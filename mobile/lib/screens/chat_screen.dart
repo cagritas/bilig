@@ -566,7 +566,7 @@ class _MessageTurnViewState extends State<_MessageTurnView> {
               const BiligLogo(size: 20),
               const SizedBox(width: 8),
               Text('BILIG', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: p.textPrimary)),
-              if (m.gear != null) ...[
+              if (m.gear != null || (m.modelUsed != null && m.modelUsed!.startsWith('gemini:'))) ...[
                 const SizedBox(width: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
@@ -576,7 +576,9 @@ class _MessageTurnViewState extends State<_MessageTurnView> {
                     border: Border.all(color: p.border),
                   ),
                   child: Text(
-                    m.gear == 2 ? '30B Pro' : '1.7B Fast',
+                    (m.modelUsed != null && m.modelUsed!.startsWith('gemini:'))
+                        ? 'Gemini Flash'
+                        : (m.gear == 2 ? '30B Pro' : '1.7B Fast'),
                     style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: p.accentSecondary),
                   ),
                 ),

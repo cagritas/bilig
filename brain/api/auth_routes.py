@@ -10,6 +10,8 @@ from urllib.parse import quote
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from brain.config import load_gemini_api_key, mask_api_key, save_gemini_api_key
+
 
 class AuthRegisterRequest(BaseModel):
     """POST /v1/auth/register payload."""
@@ -59,6 +61,22 @@ class AdminUpdateUserRequest(BaseModel):
     role: Literal["admin", "user"] | None = None
     is_active: bool | None = None
     new_password: str | None = Field(default=None, min_length=4, max_length=128)
+
+
+class AdminGeminiConfigRequest(BaseModel):
+    """PUT /v1/admin/gemini payload."""
+
+    api_key: str | None = Field(default=None, max_length=256)
+    clear_key: bool = False
+    gemini_api_model: str | None = Field(default=None, max_length=64)
+    prioritize_gemini_for_users: bool | None = None
+
+
+class AdminGeminiTestRequest(BaseModel):
+    """POST /v1/admin/gemini/test payload."""
+
+    api_key: str | None = Field(default=None, max_length=256)
+    model: str | None = Field(default=None, max_length=64)
 
 
 def _require_admin(request: Request) -> dict[str, Any]:
@@ -272,6 +290,58 @@ def build_auth_router() -> APIRouter:
         snap = _build_invite_snapshot(runtime, request)
         snap["rotated"] = True
         return snap
+
+    @router.get("/v1/admin/gemini")
+    async def admin_get_gemini(request: Request) -> dict[str, Any]:
+        _require_admin(request)
+        runtime = request.app.state.runtime
+        key = load_gemini_api_key(runtime.settings)
+        return {
+            "configured": bool(key),
+            "masked_key": mask_api_key(key),
+            "gemini_api_model": runtime.settings.gemini_api_model,
+            "prioritize_gemini_for_users": bool(runtime.settings.prioritize_gemini_for_users),
+        }
+
+    @router.put("/v1/admin/gemini")
+    async def admin_put_gemini(request: Request, req: AdminGeminiConfigRequest) -> dict[str, Any]:
+        _require_admin(request)
+        runtime = request.app.state.runtime
+        s = runtime.settings
+        if req.clear_key:
+            s.gemini_api_key = ""
+            save_gemini_api_key(s.gemini_api_key_path, "")
+        elif req.api_key is not None and req.api_key.strip():
+            cleaned = req.api_key.strip()
+            s.gemini_api_key = cleaned
+            save_gemini_api_key(s.gemini_api_key_path, cleaned)
+
+        patch: dict[str, Any] = {}
+        if req.gemini_api_model is not None and req.gemini_api_model.strip():
+            patch["gemini_api_model"] = req.gemini_api_model.strip()
+        if req.prioritize_gemini_for_users is not None:
+            patch["prioritize_gemini_for_users"] = bool(req.prioritize_gemini_for_users)
+        if patch:
+            runtime.apply_runtime_settings(patch)
+
+        key = load_gemini_api_key(s)
+        return {
+            "configured": bool(key),
+            "masked_key": mask_api_key(key),
+            "gemini_api_model": s.gemini_api_model,
+            "prioritize_gemini_for_users": bool(s.prioritize_gemini_for_users),
+        }
+
+    @router.post("/v1/admin/gemini/test")
+    async def admin_test_gemini(request: Request, req: AdminGeminiTestRequest) -> dict[str, Any]:
+        _require_admin(request)
+        runtime = request.app.state.runtime
+        key = (req.api_key or "").strip() or load_gemini_api_key(runtime.settings)
+        model = (req.model or "").strip() or runtime.settings.gemini_api_model
+        try:
+            return await runtime.loop._gemini_studio.verify_api_key(api_key=key, model=model)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     # --- Admin-Only User Management & Performance Analytics ---
 

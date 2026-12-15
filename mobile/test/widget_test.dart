@@ -147,6 +147,8 @@ void main() {
 
     await tester.tap(find.text('Komuta'));
     await tester.pump(const Duration(milliseconds: 200));
+    await tester.drag(find.byType(ListView).last, const Offset(0, -320));
+    await tester.pump(const Duration(milliseconds: 200));
     expect(find.text('KURGU'), findsOneWidget);
     expect(find.text('KALKAN'), findsOneWidget);
     expect(find.text('ALTAN'), findsOneWidget);

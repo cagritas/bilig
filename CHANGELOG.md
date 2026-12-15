@@ -13,6 +13,18 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ---
 
+## [8.2.0] - 2026-12-16
+
+Isolated Gemini AI Studio User Priority, Per-User Hippocampus Recall & Knowledge Distillation
+
+### Added
+- **Isolated Gemini AI Studio SSE Client ([`brain/core/gemini_api_client.py`](brain/core/gemini_api_client.py)):** Connects directly over HTTPS (`generativelanguage.googleapis.com`) using an admin-configured API key without touching personal Antigravity/Gemini CLI OAuth quotas, supporting SSE token streaming, Google Search grounding citations, model fallback (`gemini-2.5-flash` -> `gemini-2.0-flash`), and key verification.
+- **User-Priority Routing & Seamless Local Fallback ([`brain/core/executive_loop.py`](brain/core/executive_loop.py)):** Standard `user` chat turns prioritize Gemini AI Studio when configured (`prioritize_gemini_for_users=True`) and transparently fall back to local `Qwen3-30B / 1.7B` on `429`/network errors; `admin` turns stay local by default with explicit `mode="gemini"` opt-in.
+- **Per-User Isolated Vector Memory & Knowledge Distillation ([`brain/memory/hippocampus.py`](brain/memory/hippocampus.py), [`brain/core/executive_loop.py`](brain/core/executive_loop.py)):** Scopes `recall_context` episodic vectors by `session.user_id` (`include_global_facts=False` for standard users so admin facts remain private), embeds user conversations in PostgreSQL + `pgvector`, and distills safe general/technical Gemini answers into shared `knowledge_cache` while skipping personal identity turns.
+- **Admin API & Mobile Operator Controls ([`brain/api/auth_routes.py`](brain/api/auth_routes.py), [`brain/studio/`](brain/studio/), [`mobile/`](mobile/)):** Added `GET/PUT /v1/admin/gemini` (`0600` persistence + masked key), `POST /v1/admin/gemini/test`, `/studio → Settings` controls, and Flutter `Komuta` Gemini card + `Gemini Flash` response badge.
+
+---
+
 ## [8.1.0] - 2026-12-16
 
 WebSocket Chat Stream Fix, Minimal Editorial App Redesign & Custom BILIG Branding

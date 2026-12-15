@@ -20,8 +20,13 @@ from brain.api.protocol import (
     SynapseEnvelope,
     SynapseEventType,
 )
-from brain.config import BrainSettings
+from brain.config import BrainSettings, load_gemini_api_key
 from brain.core.cortex_router import CortexRouter
+from brain.core.gemini_api_client import (
+    GeminiApiFallbackError,
+    GeminiStudioClient,
+    is_distillable_general_knowledge,
+)
 from brain.core.persona import build_static_system_prompt, build_turn_context
 from brain.core.proprioception import get_cached_telemetry
 from brain.memory.hippocampus import Hippocampus, MemoryContext
@@ -133,6 +138,7 @@ class ExecutiveLoop:
         router: CortexRouter | None = None,
         llm_client: httpx.AsyncClient | None = None,
         fast_llm_client: httpx.AsyncClient | None = None,
+        gemini_studio_client: GeminiStudioClient | None = None,
     ) -> None:
         self._settings = settings
         self._registry = registry
@@ -140,6 +146,9 @@ class ExecutiveLoop:
         self._sandbox = sandbox
         self._hippocampus = hippocampus
         self._router = router or CortexRouter()
+        self._gemini_studio = gemini_studio_client or GeminiStudioClient(
+            timeout_s=settings.gemini_api_timeout_s,
+        )
         self._owns_client = llm_client is None
         self._llm = llm_client or httpx.AsyncClient(
             base_url=settings.llm_base_url.rstrip("/"),
@@ -164,6 +173,7 @@ class ExecutiveLoop:
             await self._llm.aclose()
         if self._owns_fast_client and self._fast_llm is not None:
             await self._fast_llm.aclose()
+        await self._gemini_studio.close()
 
     def get_pending_for_session(self, session_id: str) -> ApprovalRequestPayload | None:
         """Return active pending approval request for session_id, if any."""
@@ -263,23 +273,65 @@ class ExecutiveLoop:
                 if session_id not in self._session_kv_history:
                     self._session_kv_history[session_id] = await self._hippocampus.get_recent_messages(session_id, limit=8)
 
-                if not is_standard_user and not decision.skip_memory_embed and len(user_message.strip()) >= 4:
+                if not decision.skip_memory_embed and len(user_message.strip()) >= 4:
                     query_vec = await self._hippocampus._embedder.embed(user_message)
 
-                if not is_standard_user:
+                if is_standard_user:
+                    async def _load_user_memory() -> MemoryContext:
+                        if query_vec is None or not user_id:
+                            return MemoryContext()
+                        try:
+                            return await self._hippocampus.recall_context(
+                                query=user_message,
+                                top_facts=0,
+                                top_episodes=3,
+                                exclude_session_id=session_id,
+                                precomputed_vec=query_vec,
+                                user_id=user_id,
+                                include_global_facts=False,
+                            )
+                        except TypeError:
+                            return MemoryContext()
+
+                    async def _load_user_knowledge() -> list[dict[str, Any]]:
+                        if query_vec is None:
+                            return []
+                        return await self._hippocampus.search_knowledge_cache(
+                            query=user_message,
+                            min_similarity=self._settings.knowledge_cache_sim_threshold,
+                            limit=2,
+                            precomputed_vec=query_vec,
+                        )
+
+                    memory, knowledge_hits = await asyncio.gather(
+                        _load_user_memory(),
+                        _load_user_knowledge(),
+                    )
+                else:
                     async def _load_telemetry() -> dict[str, Any]:
                         return await get_cached_telemetry(self._settings.telemetry_interval_s)
 
                     async def _load_memory() -> MemoryContext:
                         if query_vec is None:
                             return MemoryContext()
-                        return await self._hippocampus.recall_context(
-                            query=user_message,
-                            top_facts=5,
-                            top_episodes=3,
-                            exclude_session_id=session_id,
-                            precomputed_vec=query_vec,
-                        )
+                        try:
+                            return await self._hippocampus.recall_context(
+                                query=user_message,
+                                top_facts=5,
+                                top_episodes=3,
+                                exclude_session_id=session_id,
+                                precomputed_vec=query_vec,
+                                user_id=user_id,
+                                include_global_facts=True,
+                            )
+                        except TypeError:
+                            return await self._hippocampus.recall_context(
+                                query=user_message,
+                                top_facts=5,
+                                top_episodes=3,
+                                exclude_session_id=session_id,
+                                precomputed_vec=query_vec,
+                            )
 
                     async def _load_knowledge() -> list[dict[str, Any]]:
                         if query_vec is None or eff_gear < 2:
@@ -384,76 +436,116 @@ class ExecutiveLoop:
         last_timings: dict[str, Any] = {}
         tool_history: list[dict[str, Any]] = []
         used_fast_actual = False
+        ran_gemini = False
+        model_used_override: str | None = None
+        sources_override: list[dict[str, str]] | None = None
 
-        for step in range(self._settings.max_react_steps):
-            if step == 0 and use_fast and self._fast_llm is not None:
-                try:
-                    llm_res = await self._stream_llm_turn(
-                        messages,
-                        [],
-                        _emit,
-                        client=self._fast_llm,
-                        model_name=self._settings.fast_llm_model_name,
-                        max_tokens=1024 if str(mode).strip().lower() == "fast" else 512,
-                    )
-                    used_fast_actual = True
-                except Exception:
-                    tool_schemas = self._registry.openai_schemas(eff_tools)
-                    llm_res = await self._stream_llm_turn(messages, tool_schemas, _emit)
-            else:
-                llm_res = await self._stream_llm_turn(messages, tool_schemas, _emit)
-            if first_ttft_ms is None and llm_res.ttft_ms is not None:
-                first_ttft_ms = llm_res.ttft_ms
-            if llm_res.timings:
-                last_timings = llm_res.timings
+        gemini_key = load_gemini_api_key(self._settings)
+        mode_lower = str(mode).strip().lower()
+        try_gemini_first = bool(gemini_key) and (
+            (is_standard_user and bool(self._settings.prioritize_gemini_for_users))
+            or mode_lower == "gemini"
+        )
+        if try_gemini_first and not knowledge_hits:
+            try:
+                await _emit(
+                    SynapseEventType.THOUGHT_STEP,
+                    {"text": f"Gemini AI Studio ({self._settings.gemini_api_model}) uzerinden yanit uretiliyor..."},
+                )
+                g_res = await self._gemini_studio.stream_chat(
+                    api_key=gemini_key,
+                    model=self._settings.gemini_api_model,
+                    fallback_model=self._settings.gemini_api_fallback_model,
+                    messages=messages,
+                    emit=_emit,
+                    enable_google_search=bool(decision.needs_web_grounding or mode_lower == "deep_research"),
+                    max_output_tokens=1024 if mode_lower == "fast" else 2048,
+                )
+                final_text = g_res.content
+                first_ttft_ms = g_res.ttft_ms
+                last_timings = {
+                    "predicted_n": g_res.completion_tokens,
+                    "prompt_n": g_res.prompt_tokens,
+                }
+                model_used_override = f"gemini:{g_res.model_used}"
+                sources_override = g_res.sources
+                ran_gemini = True
+            except GeminiApiFallbackError as exc:
+                await _emit(
+                    SynapseEventType.THOUGHT_STEP,
+                    {"text": f"Gemini AI Studio uygun degil ({exc}); yerel Qwen3 motoruna gecildi."},
+                )
 
-            if not llm_res.tool_calls:
-                final_text = llm_res.content.strip()
-                break
-
-            assistant_msg: dict[str, Any] = {
-                "role": "assistant",
-                "content": llm_res.content or "",
-                "tool_calls": llm_res.tool_calls,
-            }
-            messages.append(assistant_msg)
-
-            for tc in llm_res.tool_calls:
-                fn = tc["function"]
-                tool_name = fn["name"]
-                try:
-                    args = json.loads(fn.get("arguments") or "{}")
-                    if not isinstance(args, dict):
-                        args = {"raw": args}
-                except json.JSONDecodeError as exc:
-                    args = {}
-                    result = {"error": f"Gecersiz JSON arac argumani ({exc}); lutfen gecerli JSON ile tekrar dene."}
+        if not ran_gemini:
+            for step in range(self._settings.max_react_steps):
+                if step == 0 and use_fast and self._fast_llm is not None:
+                    try:
+                        llm_res = await self._stream_llm_turn(
+                            messages,
+                            [],
+                            _emit,
+                            client=self._fast_llm,
+                            model_name=self._settings.fast_llm_model_name,
+                            max_tokens=1024 if mode_lower == "fast" else 512,
+                        )
+                        used_fast_actual = True
+                    except Exception:
+                        tool_schemas = self._registry.openai_schemas(eff_tools)
+                        llm_res = await self._stream_llm_turn(messages, tool_schemas, _emit)
                 else:
-                    result = await self._execute_with_gatekeeper(
-                        tool_name=tool_name,
-                        args=args,
-                        tool_ctx=tool_ctx,
-                        emit=_emit,
-                        trigger_prompt=user_message,
-                    )
+                    llm_res = await self._stream_llm_turn(messages, tool_schemas, _emit)
+                if first_ttft_ms is None and llm_res.ttft_ms is not None:
+                    first_ttft_ms = llm_res.ttft_ms
+                if llm_res.timings:
+                    last_timings = llm_res.timings
 
-                tool_history.append({"step": step + 1, "tool": tool_name, "args": args, "result": result})
-                messages.append(
-                    {
-                        "role": "tool",
-                        "tool_call_id": tc["id"],
-                        "name": tool_name,
-                        "content": json.dumps(result, ensure_ascii=False),
-                    }
-                )
-        else:
-            final_text = "Maksimum dusunme/arac adimi (6) sinirina ulasildi; su ana kadar elde edilen bulgular yukaridaki arac ciktilarinda yer aliyor."
-            if self._hippocampus:
-                await self._hippocampus.log_friction(
-                    trigger_prompt=user_message,
-                    failure_type="error",
-                    diagnostic_context={"reason": "max_react_steps_exceeded", "tool_history": tool_history[-3:]},
-                )
+                if not llm_res.tool_calls:
+                    final_text = llm_res.content.strip()
+                    break
+
+                assistant_msg: dict[str, Any] = {
+                    "role": "assistant",
+                    "content": llm_res.content or "",
+                    "tool_calls": llm_res.tool_calls,
+                }
+                messages.append(assistant_msg)
+
+                for tc in llm_res.tool_calls:
+                    fn = tc["function"]
+                    tool_name = fn["name"]
+                    try:
+                        args = json.loads(fn.get("arguments") or "{}")
+                        if not isinstance(args, dict):
+                            args = {"raw": args}
+                    except json.JSONDecodeError as exc:
+                        args = {}
+                        result = {"error": f"Gecersiz JSON arac argumani ({exc}); lutfen gecerli JSON ile tekrar dene."}
+                    else:
+                        result = await self._execute_with_gatekeeper(
+                            tool_name=tool_name,
+                            args=args,
+                            tool_ctx=tool_ctx,
+                            emit=_emit,
+                            trigger_prompt=user_message,
+                        )
+
+                    tool_history.append({"step": step + 1, "tool": tool_name, "args": args, "result": result})
+                    messages.append(
+                        {
+                            "role": "tool",
+                            "tool_call_id": tc["id"],
+                            "name": tool_name,
+                            "content": json.dumps(result, ensure_ascii=False),
+                        }
+                    )
+            else:
+                final_text = "Maksimum dusunme/arac adimi (6) sinirina ulasildi; su ana kadar elde edilen bulgular yukaridaki arac ciktilarinda yer aliyor."
+                if self._hippocampus:
+                    await self._hippocampus.log_friction(
+                        trigger_prompt=user_message,
+                        failure_type="error",
+                        diagnostic_context={"reason": "max_react_steps_exceeded", "tool_history": tool_history[-3:]},
+                    )
 
         if user_save_task is not None:
             try:
@@ -479,9 +571,11 @@ class ExecutiveLoop:
             ),
             2,
         )
-        model_used = self._settings.fast_llm_model_name if used_fast_actual else self._settings.llm_model_name
+        model_used = model_used_override or (
+            self._settings.fast_llm_model_name if used_fast_actual else self._settings.llm_model_name
+        )
 
-        sources = _extract_sources_from_tools(tool_history)
+        sources = sources_override if sources_override is not None else _extract_sources_from_tools(tool_history)
         compact_tools = [
             {
                 "step": t.get("step"),
@@ -511,7 +605,7 @@ class ExecutiveLoop:
                     session_id,
                     "assistant",
                     final_text,
-                    embed_text=(not is_standard_user and not decision.skip_memory_embed),
+                    embed_text=(not decision.skip_memory_embed),
                     metadata=msg_metadata,
                 )
             except TypeError:
@@ -520,10 +614,29 @@ class ExecutiveLoop:
                         session_id,
                         "assistant",
                         final_text,
-                        embed_text=(not is_standard_user and not decision.skip_memory_embed),
+                        embed_text=(not decision.skip_memory_embed),
                     )
                 except Exception:
                     pass
+            except Exception:
+                pass
+
+        if (
+            ran_gemini
+            and self._hippocampus
+            and self._settings.enable_knowledge_distill
+            and is_distillable_general_knowledge(user_message, final_text)
+        ):
+            try:
+                await self._hippocampus.save_knowledge_cache(
+                    topic=user_message[:140],
+                    query_text=user_message,
+                    summary_tr=final_text,
+                    sources=sources,
+                    source_engine=model_used,
+                    ttl_days=self._settings.knowledge_cache_ttl_days,
+                    precomputed_vec=query_vec,
+                )
             except Exception:
                 pass
 

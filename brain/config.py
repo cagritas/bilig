@@ -122,6 +122,14 @@ class BrainSettings(BaseSettings):
     require_invite_for_tunnel_login: bool = False
     auth_rate_limit_per_minute: int = 12
 
+    # Phase 10 (v8.2.0): Isolated Google AI Studio Gemini Routing for Standard Users
+    gemini_api_key: str = ""
+    gemini_api_key_path: Path = Path("/opt/jarvis/.gemini_api_key")
+    gemini_api_model: str = "gemini-2.5-flash"
+    gemini_api_fallback_model: str = "gemini-2.0-flash"
+    gemini_api_timeout_s: float = 45.0
+    prioritize_gemini_for_users: bool = True
+
 
 def ensure_hmac_secret(secret_path: Path) -> bytes:
     """Load or create a persistent 32-byte HMAC secret with 0600 permissions."""
@@ -186,6 +194,46 @@ def rotate_invite_key(invite_path: Path) -> str:
     except OSError:
         pass
     return key
+
+
+def load_gemini_api_key(settings: BrainSettings) -> str:
+    """Return configured Google AI Studio API key from settings or 0600 file."""
+    direct = (settings.gemini_api_key or "").strip()
+    if direct:
+        return direct
+    try:
+        if settings.gemini_api_key_path.exists():
+            return settings.gemini_api_key_path.read_text(encoding="utf-8").strip()
+    except OSError:
+        pass
+    return ""
+
+
+def save_gemini_api_key(key_path: Path, api_key: str) -> None:
+    """Persist or clear Google AI Studio API key on disk with 0600 permissions."""
+    cleaned = (api_key or "").strip()
+    if not cleaned:
+        try:
+            key_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return
+    try:
+        key_path.parent.mkdir(parents=True, exist_ok=True)
+        key_path.write_text(cleaned + "\n", encoding="utf-8")
+        os.chmod(key_path, 0o600)
+    except OSError:
+        pass
+
+
+def mask_api_key(raw: str) -> str:
+    """Return safe masked preview of an API key without exposing the secret."""
+    cleaned = (raw or "").strip()
+    if not cleaned:
+        return ""
+    if len(cleaned) >= 10:
+        return f"{cleaned[:4]}...{cleaned[-4:]}"
+    return "****"
 
 
 @lru_cache(maxsize=1)

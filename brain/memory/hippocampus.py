@@ -408,54 +408,66 @@ class Hippocampus:
         include_history: bool = False,
         exclude_session_id: str | None = None,
         precomputed_vec: list[float] | None = None,
+        user_id: str | None = None,
+        include_global_facts: bool = True,
     ) -> MemoryContext:
         """Retrieve semantically relevant active temporal facts and episodic past turns."""
         pool = self._require_pool()
         vec = precomputed_vec if precomputed_vec is not None else await self._embedder.embed(query)
         active_filter = "" if include_history else "WHERE valid_until IS NULL"
 
-        async with pool.acquire() as conn:
-            fact_rows = await conn.fetch(
-                f"""
-                SELECT id, category, subject, fact_text, confidence,
-                       valid_from, valid_until, superseded_by,
-                       1 - (embedding <=> $1) AS sim
-                FROM temporal_facts
-                {active_filter}
-                ORDER BY embedding <=> $1
-                LIMIT $2
-                """,
-                vec,
-                top_facts,
-            )
+        user_uuid: uuid.UUID | None = None
+        if user_id:
+            try:
+                user_uuid = uuid.UUID(str(user_id))
+            except ValueError:
+                user_uuid = None
 
-            if exclude_session_id:
-                ep_rows = await conn.fetch(
-                    """
-                    SELECT session_id, role, content, created_at,
+        async with pool.acquire() as conn:
+            if include_global_facts:
+                fact_rows = await conn.fetch(
+                    f"""
+                    SELECT id, category, subject, fact_text, confidence,
+                           valid_from, valid_until, superseded_by,
                            1 - (embedding <=> $1) AS sim
-                    FROM messages
-                    WHERE embedding IS NOT NULL
-                      AND session_id <> $2
-                    ORDER BY embedding <=> $1
-                    LIMIT $3
-                    """,
-                    vec,
-                    uuid.UUID(exclude_session_id),
-                    top_episodes,
-                )
-            else:
-                ep_rows = await conn.fetch(
-                    """
-                    SELECT session_id, role, content, created_at,
-                           1 - (embedding <=> $1) AS sim
-                    FROM messages
-                    WHERE embedding IS NOT NULL
+                    FROM temporal_facts
+                    {active_filter}
                     ORDER BY embedding <=> $1
                     LIMIT $2
                     """,
                     vec,
-                    top_episodes,
+                    top_facts,
+                )
+            else:
+                fact_rows = []
+
+            if not include_global_facts and user_uuid is None:
+                ep_rows = []
+            else:
+                clauses = ["m.embedding IS NOT NULL"]
+                params: list[Any] = [vec]
+                if exclude_session_id:
+                    params.append(uuid.UUID(exclude_session_id))
+                    clauses.append(f"m.session_id <> ${len(params)}")
+                if user_uuid is not None:
+                    params.append(user_uuid)
+                    if include_global_facts:
+                        clauses.append(f"(s.user_id = ${len(params)} OR s.user_id IS NULL)")
+                    else:
+                        clauses.append(f"s.user_id = ${len(params)}")
+                params.append(top_episodes)
+                where_sql = " AND ".join(clauses)
+                ep_rows = await conn.fetch(
+                    f"""
+                    SELECT m.session_id, m.role, m.content, m.created_at,
+                           1 - (m.embedding <=> $1) AS sim
+                    FROM messages m
+                    JOIN sessions s ON s.id = m.session_id
+                    WHERE {where_sql}
+                    ORDER BY m.embedding <=> $1
+                    LIMIT ${len(params)}
+                    """,
+                    *params,
                 )
 
         facts = [

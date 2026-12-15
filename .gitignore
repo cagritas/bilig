@@ -12,6 +12,7 @@ Thumbs.db
 *.keystore
 .hud_token
 .hmac_secret
+.gemini_api_key
 
 # Python & Caches
 __pycache__/
