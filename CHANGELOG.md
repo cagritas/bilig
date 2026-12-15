@@ -13,6 +13,15 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ---
 
+## [8.0.2] - 2026-12-16
+
+Pure ASCII Brand & Specialist Callsigns Consistency (`BILIG`, `ETKIN`, `KESKIN`)
+
+### Fixed
+- **Pure ASCII Branding ([`brain/showcase/`](brain/showcase/), [`mobile/`](mobile/)):** Unified all Turkish-character brand and specialist display strings across the public Showcase Portal, Flutter BYOS client, Demo Mode, and test assertions to pure ASCII `BILIG`, `ETKIN`, and `KESKIN`.
+
+---
+
 ## [8.0.1] - 2026-12-16
 
 Cloudflare Tunnel Installer Validation Flag Fix & User-Level Watchdog Fallback

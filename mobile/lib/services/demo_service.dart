@@ -25,7 +25,7 @@ class DemoService {
   static List<ChatSession> initialSessions(String lang) => [
         ChatSession(
           id: 'demo-sess-1',
-          title: lang == 'en' ? 'BILIG Architecture Overview' : 'BİLİĞ Mimari Özeti',
+          title: lang == 'en' ? 'BILIG Architecture Overview' : 'BILIG Mimari Özeti',
           channel: 'mobile',
           messageCount: 2,
           updatedAt: DateTime.now().toIso8601String(),
@@ -41,7 +41,7 @@ class DemoService {
           ttftMs: 142,
           content: lang == 'en'
               ? 'Welcome to **BILIG Offline Demo Mode**.\n\nEverything works locally right here for preview:\n- Switch between **Gear 1 (Fast 1.7B)** and **Deep Research (30B)**\n- Inspect **Thinking Trace** & Markdown code blocks\n- Open the **Operator (Komuta)** tab to test the 7 specialist AI agents\n\nWhen ready, connect your own self-hosted server from Settings → Switch Server.'
-              : '**BİLİĞ Çevrimdışı Demo Moduna** hoş geldin.\n\nÖnizleme için tüm deneyim cihaz içinde çalışır:\n- **Vites 1 (Hızlı 1.7B)** ve **Derin Araştırma (30B)** modlarını dene\n- **Düşünce Zinciri** akışını ve kopyalanabilir kod bloklarını gör\n- Üst sekmeden **Komuta (Operator)** ekranına geçip 7 Öztürkçe ajanı incele\n\nHazır olduğunda Ayarlar üzerinden kendi sunucuna bağlanabilirsin.',
+              : '**BILIG Çevrimdışı Demo Moduna** hoş geldin.\n\nÖnizleme için tüm deneyim cihaz içinde çalışır:\n- **Vites 1 (Hızlı 1.7B)** ve **Derin Araştırma (30B)** modlarını dene\n- **Düşünce Zinciri** akışını ve kopyalanabilir kod bloklarını gör\n- Üst sekmeden **Komuta (Operator)** ekranına geçip 7 Öztürkçe ajanı incele\n\nHazır olduğunda Ayarlar üzerinden kendi sunucuna bağlanabilirsin.',
         ),
       ];
 
@@ -78,7 +78,7 @@ class DemoService {
     await Future.delayed(const Duration(milliseconds: 220));
     final reply = lang == 'en'
         ? 'Here is a simulated **Gear $gear** response in Offline Demo Mode for:\n> "$prompt"\n\n```dart\n// Self-host BILIG on Linux / Mac & pair via BYOS:\nfinal endpoint = "https://your-bilig-server.example.com";\n```\n\nConnect a live `BILIG Brain v8.0.0` node to unlock real local 30B inference.'
-        : 'Çevrimdışı Demo Modunda **Vites $gear** ile üretilen örnek yanıt:\n> "$prompt"\n\n```bash\n# Kendi sunucuna BILIG kurup uygulamayı bağlamak için:\n./infra/brain_stack/setup_cloudflare_tunnel.sh bilig.example.com\n```\n\nGerçek yerel 30B / 1.7B çıkarım için kendi **BİLİĞ v8.0.0** sunucunu bağlayabilirsin.';
+        : 'Çevrimdışı Demo Modunda **Vites $gear** ile üretilen örnek yanıt:\n> "$prompt"\n\n```bash\n# Kendi sunucuna BILIG kurup uygulamayı bağlamak için:\n./infra/brain_stack/setup_cloudflare_tunnel.sh bilig.example.com\n```\n\nGerçek yerel 30B / 1.7B çıkarım için kendi **BILIG v8.0.2** sunucunu bağlayabilirsin.';
 
     final words = reply.split(' ');
     for (var i = 0; i < words.length; i++) {

@@ -63,7 +63,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pump(const Duration(milliseconds: 200));
 
-    expect(find.text('BİLİĞ'), findsOneWidget);
+    expect(find.text('BILIG'), findsOneWidget);
 
     final demoBtn = find.byIcon(Icons.play_circle_outline);
     expect(demoBtn, findsOneWidget);

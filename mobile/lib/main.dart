@@ -73,7 +73,7 @@ class _BiligAppState extends State<BiligApp> {
         backgroundColor: Theme.of(context).colorScheme.surface,
         title: Row(
           children: [
-            const Text('BİLİĞ', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1.8)),
+            const Text('BILIG', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1.8)),
             const SizedBox(width: 10),
             Flexible(
               child: Text(

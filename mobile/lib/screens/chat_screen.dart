@@ -341,7 +341,7 @@ class _MessageBubble extends StatelessWidget {
         children: [
           Row(
             children: [
-              Text('BİLİĞ', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: palette.accent)),
+              Text('BILIG', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: palette.accent)),
               const SizedBox(width: 8),
               if (message.gear != null)
                 Container(

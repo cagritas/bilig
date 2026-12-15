@@ -33,7 +33,7 @@ class BiligStrings {
   String get operatorTab => isTr ? 'Komuta' : 'Operator';
   String get newChat => isTr ? 'Yeni Sohbet' : 'New Chat';
   String get searchChats => isTr ? 'Sohbetlerde ara...' : 'Search conversations...';
-  String get composerHint => isTr ? 'BİLİĞ çekirdeğine sor veya araştır...' : 'Ask BILIG or run deep research...';
+  String get composerHint => isTr ? 'BILIG çekirdeğine sor veya araştır...' : 'Ask BILIG or run deep research...';
   String get thinkingTrace => isTr ? 'Düşünce Zinciri' : 'Thinking Trace';
   String get sourcesTitle => isTr ? 'Kaynaklar' : 'Sources';
   String get emptyChatTitle => isTr ? 'Egemen Yerel Yapay Zeka Hazır' : 'Sovereign Local AI Ready';

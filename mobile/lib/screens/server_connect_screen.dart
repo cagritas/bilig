@@ -69,7 +69,7 @@ class _ServerConnectScreenState extends State<ServerConnectScreen> {
                           ),
                           const SizedBox(width: 12),
                           const Text(
-                            'BİLİĞ',
+                            'BILIG',
                             style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: 2.2),
                           ),
                         ],

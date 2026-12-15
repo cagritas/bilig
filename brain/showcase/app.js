@@ -8,7 +8,7 @@ const I18N = {
     hero_title_1: "Tamamen Yerel. ",
     hero_title_2: "Egemen Yapay Zeka Stüdyosu.",
     hero_desc:
-      "BİLİĞ, AMD/Linux veya yerel sunucunuzda Qwen3-Coder 30B + Qwen3-1.7B + PostgreSQL pgvector hafızayı birleştiren, 7 Öztürkçe uzman ajanlı sanal yazılım şirketi ve zero-trust BYOS iOS/macOS/Android uygulaması sunan açık kaynak AI çekirdeğidir.",
+      "BILIG, AMD/Linux veya yerel sunucunuzda Qwen3-Coder 30B + Qwen3-1.7B + PostgreSQL pgvector hafızayı birleştiren, 7 Öztürkçe uzman ajanlı sanal yazılım şirketi ve zero-trust BYOS iOS/macOS/Android uygulaması sunan açık kaynak AI çekirdeğidir.",
     cta_github: "GitHub'da İncele",
     cta_mobile: "Uygulama ile Bağlan (BYOS)",
     cta_hf: "HuggingFace Modeller",
@@ -29,13 +29,13 @@ const I18N = {
       "Depoyu klonla, GPU/APU çekirdeğini ayağa kaldır, Cloudflare Tunnel'ını bağla ve iOS/macOS/Android uygulamasını kendi sunucu adresine yönlendir.",
     btn_copy: "Kopyala",
     copied: "Kopyalandı!",
-    modal_title: "BİLİĞ Uygulamasını Bu Sunucuya Bağla",
+    modal_title: "BILIG Uygulamasını Bu Sunucuya Bağla",
     modal_desc:
-      "BİLİĞ mobil ve macOS uygulaması açık kaynak BYOS (Bring Your Own Server) mimarisiyle çalışır. Herhangi bir kendi kurduğun sunucuya bağlanabilirsin:",
+      "BILIG mobil ve macOS uygulaması açık kaynak BYOS (Bring Your Own Server) mimarisiyle çalışır. Herhangi bir kendi kurduğun sunucuya bağlanabilirsin:",
     modal_url_lbl: "Sunucu Adresi (Server URL)",
     modal_note:
       "Güvenlik Notu: Yeni kullanıcı kayıtları Davet Anahtarı (Invite Key / blg-...) gerektirir. Sunucu sahibi misafirlerine Studio → Ayarlar → Mobil Eşleştirme bölümünden davet linki paylaşabilir.",
-    modal_open_app: "BİLİĞ Uygulamasında Aç",
+    modal_open_app: "BILIG Uygulamasında Aç",
     online_prefix: "Çekirdek Çevrimiçi",
     offline_prefix: "Vitrin Modu",
   },
@@ -83,9 +83,9 @@ const I18N = {
 
 const AGENTS = [
   { code: "KURGU", role_tr: "Baş Mimar", role_en: "Chief Architect", desc_tr: "Görevleri analiz eder, sistem planını ve dosya sınırlarını kurgular.", desc_en: "Decomposes specs, architects modules, and defines clean file boundaries." },
-  { code: "ETKİN", role_tr: "Çekirdek & API Kodlayıcı", role_en: "Backend & API Coder", desc_tr: "İzole worktree üzerinde servis ve endpoint implementasyonu yapar.", desc_en: "Implements core backend services and endpoints inside isolated worktrees." },
+  { code: "ETKIN", role_tr: "Çekirdek & API Kodlayıcı", role_en: "Backend & API Coder", desc_tr: "İzole worktree üzerinde servis ve endpoint implementasyonu yapar.", desc_en: "Implements core backend services and endpoints inside isolated worktrees." },
   { code: "OCAK", role_tr: "Sistem, DevOps & RAG", role_en: "Systems & RAG Engineer", desc_tr: "Altyapı, veritabanı şeması ve vektör hafıza entegrasyonunu kurar.", desc_en: "Builds infra automation, schemas, and pgvector RAG pipelines." },
-  { code: "KESKİN", role_tr: "QA & Test Uzmanı", role_en: "QA & Test Engineer", desc_tr: "Otomatik testler çalıştırır ve hataları kendisi onarım döngüsüne sokar.", desc_en: "Executes test suites and drives deterministic self-healing rounds." },
+  { code: "KESKIN", role_tr: "QA & Test Uzmanı", role_en: "QA & Test Engineer", desc_tr: "Otomatik testler çalıştırır ve hataları kendisi onarım döngüsüne sokar.", desc_en: "Executes test suites and drives deterministic self-healing rounds." },
   { code: "KALKAN", role_tr: "Güvenlik & Kod Denetçisi", role_en: "Security Reviewer", desc_tr: "Zafiyet taraması yapar, 0–100 güvenlik skoru olmadan Merge onaylamaz.", desc_en: "Audits diffs for vulnerabilities and enforces strict quality gates." },
   { code: "ULAK", role_tr: "Derin Araştırma & Doküman", role_en: "Deep Research & Docs", desc_tr: "Yerel SearXNG + doküman grafiğiyle çoklu kaynak sentezi üretir.", desc_en: "Synthesizes local SearXNG web & repo knowledge with citations." },
   { code: "ALTAN", role_tr: "Gece Otonom Ar-Ge Lideri", role_en: "Nightly Evolution Lead", desc_tr: "Termal bütçe içinde projeleri tarayıp sabah için PR hazırlar.", desc_en: "Runs overnight R&D within thermal limits and prepares reviewable branches." },
@@ -225,7 +225,7 @@ function startNeuralCanvas() {
     ctx.font = "800 15px -apple-system, BlinkMacSystemFont, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("BİLİĞ", cx, cy);
+    ctx.fillText("BILIG", cx, cy);
 
     requestAnimationFrame(draw);
   }

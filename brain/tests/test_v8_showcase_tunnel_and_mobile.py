@@ -41,7 +41,7 @@ def test_v8_showcase_portal_and_byos_discovery(tmp_path: Path) -> None:
     with TestClient(app) as client:
         root = client.get("/")
         assert root.status_code == 200
-        assert "BİLİĞ" in root.text
+        assert "BILIG" in root.text
         assert "/showcase/app.js" in root.text
 
         assert client.get("/showcase/app.js").status_code == 200
@@ -51,7 +51,7 @@ def test_v8_showcase_portal_and_byos_discovery(tmp_path: Path) -> None:
         disc_lan = client.get("/v1/discovery")
         assert disc_lan.status_code == 200
         assert disc_lan.json()["brand"] == "BILIG"
-        assert disc_lan.json()["version"] == "8.0.1"
+        assert disc_lan.json()["version"] == "8.0.2"
         assert disc_lan.json()["auth"]["invite_required"] is False
 
         disc_tun = client.get("/v1/discovery", headers={"CF-Connecting-IP": "198.51.100.7"})
