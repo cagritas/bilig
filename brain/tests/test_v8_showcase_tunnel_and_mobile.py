@@ -52,7 +52,7 @@ def test_v8_showcase_portal_and_byos_discovery(tmp_path: Path) -> None:
         disc_lan = client.get("/v1/discovery")
         assert disc_lan.status_code == 200
         assert disc_lan.json()["brand"] == "BILIG"
-        assert disc_lan.json()["version"] == "8.2.0"
+        assert disc_lan.json()["version"] == "8.3.0"
         assert disc_lan.json()["auth"]["invite_required"] is False
 
         disc_tun = client.get("/v1/discovery", headers={"CF-Connecting-IP": "198.51.100.7"})

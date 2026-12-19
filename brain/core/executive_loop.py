@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import re
 import time
 from collections.abc import Awaitable, Callable
@@ -27,7 +28,11 @@ from brain.core.gemini_api_client import (
     GeminiStudioClient,
     is_distillable_general_knowledge,
 )
-from brain.core.persona import build_static_system_prompt, build_turn_context
+from brain.core.persona import (
+    build_cloud_system_prompt,
+    build_static_system_prompt,
+    build_turn_context,
+)
 from brain.core.proprioception import get_cached_telemetry
 from brain.memory.hippocampus import Hippocampus, MemoryContext
 from brain.security.bwrap_sandbox import BwrapSandbox
@@ -35,6 +40,7 @@ from brain.security.policy_engine import PolicyBlockedError, PolicyEngine
 from brain.tools.registry import ToolContext, ToolRegistry
 
 EmitFn = Callable[[SynapseEnvelope], Awaitable[None]]
+logger = logging.getLogger(__name__)
 
 _CHUNK_BOUNDARY_RE = re.compile(r"(?<=[!?])[ \t]+|(?<=\D\.)[ \t]+|\r?\n")
 _FALLBACK_TOOL_CALL_RE = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.DOTALL)
@@ -206,6 +212,12 @@ class ExecutiveLoop:
         is_standard_user = (user_role != "admin")
         eff_allow_ag = False if is_standard_user else allow_antigravity
         active_user_name = (user_display_name or ("Cagri" if not is_standard_user else "Kullanici")).strip()
+        gemini_key = load_gemini_api_key(self._settings)
+        mode_lower = str(mode).strip().lower()
+        try_gemini_first = bool(gemini_key) and (
+            (is_standard_user and bool(self._settings.prioritize_gemini_for_users))
+            or mode_lower == "gemini"
+        )
 
         if self._hippocampus:
             try:
@@ -250,16 +262,15 @@ class ExecutiveLoop:
             else list(decision.tool_names)
         )
         eff_gear = 2 if (is_standard_user and decision.gear > 2) else decision.gear
-        await _emit(
-            SynapseEventType.ROUTER_GEAR,
-            {
-                "gear": eff_gear,
-                "mode": mode,
-                "reason": decision.reason,
-                "tools": eff_tools,
-                "use_fast_model": decision.use_fast_model and (self._fast_llm is not None),
-            },
-        )
+        deferred_gear_payload = {
+            "gear": eff_gear,
+            "mode": mode,
+            "reason": decision.reason,
+            "tools": eff_tools,
+            "use_fast_model": decision.use_fast_model and (self._fast_llm is not None),
+        }
+        if not try_gemini_first:
+            await _emit(SynapseEventType.ROUTER_GEAR, deferred_gear_payload)
 
         telemetry: dict[str, Any] = {}
         memory = MemoryContext()
@@ -409,16 +420,14 @@ class ExecutiveLoop:
         }
         messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt}, *prior_history, user_turn_msg]
 
+        deferred_vites_thought: str | None = None
         if eff_gear == 2:
-            await _emit(
-                SynapseEventType.THOUGHT_STEP,
-                {"text": "Vites 2 aktif: Gerekli arac adimlari planlanip sifir-guven denetimiyle yurutulecek."},
-            )
+            deferred_vites_thought = "Vites 2 aktif: Gerekli arac adimlari planlanip sifir-guven denetimiyle yurutulecek."
         elif eff_gear == 3:
-            await _emit(
-                SynapseEventType.THOUGHT_STEP,
-                {"text": "Vites 3 aktif: Gorev ust-akil Antigravity ajanina hazirlaniyor (Seviye 1 onayli)."},
-            )
+            deferred_vites_thought = "Vites 3 aktif: Gorev ust-akil Antigravity ajanina hazirlaniyor (Seviye 1 onayli)."
+
+        if deferred_vites_thought and not try_gemini_first:
+            await _emit(SynapseEventType.THOUGHT_STEP, {"text": deferred_vites_thought})
 
         use_fast = decision.use_fast_model and (self._fast_llm is not None)
         tool_schemas = [] if use_fast else self._registry.openai_schemas(eff_tools)
@@ -440,26 +449,53 @@ class ExecutiveLoop:
         model_used_override: str | None = None
         sources_override: list[dict[str, str]] | None = None
 
-        gemini_key = load_gemini_api_key(self._settings)
-        mode_lower = str(mode).strip().lower()
-        try_gemini_first = bool(gemini_key) and (
-            (is_standard_user and bool(self._settings.prioritize_gemini_for_users))
-            or mode_lower == "gemini"
-        )
         if try_gemini_first and not knowledge_hits:
-            try:
-                await _emit(
-                    SynapseEventType.THOUGHT_STEP,
-                    {"text": f"Gemini AI Studio ({self._settings.gemini_api_model}) uzerinden yanit uretiliyor..."},
+            cloud_ctx = build_turn_context(
+                telemetry=telemetry,
+                memory=memory,
+                gear=1,
+                include_telemetry=False,
+                knowledge_hits=knowledge_hits,
+                playbooks=None,
+                user_display_name=active_user_name,
+                needs_web_grounding=False,
+                cloud_mode=True,
+            )
+            if mode_lower == "deep_research":
+                cloud_ctx += (
+                    "\n- Derin Arastirma Modu Aktif: Bulgulari basliklar ve maddeler halinde "
+                    "ayrintili yapilandir ve varsa kaynak baglantilarini belirt."
                 )
+            cloud_history = [
+                m
+                for m in prior_history
+                if not (
+                    str(m.get("role") or "").strip().lower() == "assistant"
+                    and (
+                        str(m.get("content") or "").lstrip().startswith("```json")
+                        or str(m.get("content") or "").lstrip().startswith('{"name"')
+                    )
+                )
+            ]
+            gemini_messages: list[dict[str, Any]] = [
+                {"role": "system", "content": build_cloud_system_prompt()},
+                *cloud_history,
+                {
+                    "role": "user",
+                    "content": f"{cloud_ctx}\n\n### {active_user_name} mesaji\n{user_message}",
+                },
+            ]
+            try:
                 g_res = await self._gemini_studio.stream_chat(
                     api_key=gemini_key,
                     model=self._settings.gemini_api_model,
-                    fallback_model=self._settings.gemini_api_fallback_model,
-                    messages=messages,
+                    fallback_models=self._settings.gemini_api_fallback_models,
+                    messages=gemini_messages,
                     emit=_emit,
                     enable_google_search=bool(decision.needs_web_grounding or mode_lower == "deep_research"),
-                    max_output_tokens=1024 if mode_lower == "fast" else 2048,
+                    thinking_level=("" if mode_lower == "deep_research" else self._settings.gemini_api_thinking_level),
+                    max_output_tokens=8192,
+                    first_token_timeout_s=self._settings.gemini_api_first_token_timeout_s,
                 )
                 final_text = g_res.content
                 first_ttft_ms = g_res.ttft_ms
@@ -471,12 +507,13 @@ class ExecutiveLoop:
                 sources_override = g_res.sources
                 ran_gemini = True
             except GeminiApiFallbackError as exc:
-                await _emit(
-                    SynapseEventType.THOUGHT_STEP,
-                    {"text": f"Gemini AI Studio uygun degil ({exc}); yerel Qwen3 motoruna gecildi."},
-                )
+                logger.warning("Gemini AI Studio fallback to local Qwen3: %s", exc)
 
         if not ran_gemini:
+            if try_gemini_first:
+                await _emit(SynapseEventType.ROUTER_GEAR, deferred_gear_payload)
+                if deferred_vites_thought:
+                    await _emit(SynapseEventType.THOUGHT_STEP, {"text": deferred_vites_thought})
             for step in range(self._settings.max_react_steps):
                 if step == 0 and use_fast and self._fast_llm is not None:
                     try:

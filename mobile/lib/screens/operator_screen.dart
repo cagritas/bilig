@@ -166,7 +166,7 @@ class _OperatorScreenState extends State<OperatorScreen> {
                         Expanded(
                           child: Text(
                             widget.controller.geminiAdminInfo['configured'] == true
-                                ? 'Aktif: ${widget.controller.geminiAdminInfo['masked_key']} (${widget.controller.geminiAdminInfo['gemini_api_model'] ?? 'gemini-2.5-flash'})'
+                                ? 'Aktif: ${widget.controller.geminiAdminInfo['masked_key']} (${widget.controller.geminiAdminInfo['gemini_api_model'] ?? 'gemini-4-hydrogen'})'
                                 : (widget.controller.lang == 'en'
                                     ? 'No API key set — users fallback to local Qwen3'
                                     : 'Anahtar girilmedi — tüm sohbetler yerel Qwen3 ile çalışıyor'),

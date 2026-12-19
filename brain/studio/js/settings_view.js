@@ -273,7 +273,7 @@ export class SettingsView {
   async saveGeminiConfig() {
     const keyInp = document.getElementById("be-gemini-api-key");
     const payload = {
-      gemini_api_model: (document.getElementById("be-gemini-model")?.value || "gemini-2.5-flash").trim(),
+      gemini_api_model: (document.getElementById("be-gemini-model")?.value || "gemini-4-hydrogen").trim(),
       prioritize_gemini_for_users: Boolean(document.getElementById("be-prioritize-gemini-users")?.checked ?? true),
     };
     const rawKey = (keyInp?.value || "").trim();
@@ -291,7 +291,7 @@ export class SettingsView {
 
   async testGeminiConfig() {
     const rawKey = (document.getElementById("be-gemini-api-key")?.value || "").trim();
-    const model = (document.getElementById("be-gemini-model")?.value || "gemini-2.5-flash").trim();
+    const model = (document.getElementById("be-gemini-model")?.value || "gemini-4-hydrogen").trim();
     try {
       const res = await this.ctx.api("/v1/admin/gemini/test", {
         method: "POST",

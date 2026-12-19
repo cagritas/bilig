@@ -122,13 +122,29 @@ class BrainSettings(BaseSettings):
     require_invite_for_tunnel_login: bool = False
     auth_rate_limit_per_minute: int = 12
 
-    # Phase 10 (v8.2.0): Isolated Google AI Studio Gemini Routing for Standard Users
+    # Phase 10 (v8.3.0): Isolated Google AI Studio Gemini Routing for Standard Users
     gemini_api_key: str = ""
     gemini_api_key_path: Path = Path("/opt/jarvis/.gemini_api_key")
-    gemini_api_model: str = "gemini-2.5-flash"
-    gemini_api_fallback_model: str = "gemini-2.0-flash"
-    gemini_api_timeout_s: float = 45.0
+    gemini_api_model: str = "gemini-4-hydrogen"
+    gemini_api_fallback_models: tuple[str, ...] = Field(
+        default=("gemini-3.5-flash-lite", "gemini-3.8-flash")
+    )
+    gemini_api_thinking_level: str = "low"
+    gemini_api_timeout_s: float = 60.0
+    gemini_api_first_token_timeout_s: float = 12.0
     prioritize_gemini_for_users: bool = True
+
+
+RETIRED_GEMINI_MODELS = frozenset(
+    {
+        "gemini-2.0-flash",
+        "gemini-2.0-flash-lite",
+        "gemini-1.5-flash",
+        "gemini-1.5-pro",
+        "gemini-2.5-flash",
+        "gemini-2.5-flash-lite",
+    }
+)
 
 
 def ensure_hmac_secret(secret_path: Path) -> bytes:

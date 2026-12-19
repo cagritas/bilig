@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -14,6 +14,7 @@ import httpx
 from brain.api.protocol import SynapseEventType
 
 _API_BASE = "https://generativelanguage.googleapis.com/v1beta"
+_MODEL_COOLDOWN_S = 600.0
 _CHUNK_BOUNDARY_RE = re.compile(r"(?<=[!?])[ \t]+|(?<=\D\.)[ \t]+|\r?\n")
 
 _PRIVATE_USER_INFO_RE = re.compile(
@@ -69,6 +70,8 @@ def _build_gemini_payload(
     *,
     enable_google_search: bool,
     max_output_tokens: int,
+    model: str = "",
+    thinking_level: str = "",
 ) -> dict[str, Any]:
     system_parts: list[str] = []
     contents: list[dict[str, Any]] = []
@@ -92,12 +95,17 @@ def _build_gemini_payload(
     elif contents[-1]["role"] != "user":
         contents.append({"role": "user", "parts": [{"text": "Devam et."}]})
 
+    gen_cfg: dict[str, Any] = {
+        "temperature": 0.45,
+        "maxOutputTokens": max_output_tokens,
+    }
+    cleaned_level = (thinking_level or "").strip().lower()
+    if cleaned_level and model.strip().startswith("gemini-4"):
+        gen_cfg["thinkingConfig"] = {"thinkingLevel": cleaned_level}
+
     payload: dict[str, Any] = {
         "contents": contents,
-        "generationConfig": {
-            "temperature": 0.45,
-            "maxOutputTokens": max_output_tokens,
-        },
+        "generationConfig": gen_cfg,
     }
     if system_parts:
         payload["systemInstruction"] = {"parts": [{"text": "\n\n".join(system_parts)}]}
@@ -130,6 +138,7 @@ class GeminiStudioClient:
         http_client: httpx.AsyncClient | None = None,
     ) -> None:
         self._owns_client = http_client is None
+        self._model_cooldown_until: dict[str, float] = {}
         self._client = http_client or httpx.AsyncClient(
             base_url=_API_BASE,
             timeout=httpx.Timeout(max(10.0, timeout_s), connect=8.0),
@@ -139,13 +148,13 @@ class GeminiStudioClient:
         if self._owns_client:
             await self._client.aclose()
 
-    async def verify_api_key(self, *, api_key: str, model: str = "gemini-2.5-flash") -> dict[str, Any]:
+    async def verify_api_key(self, *, api_key: str, model: str = "gemini-4-hydrogen") -> dict[str, Any]:
         """Verify AI Studio key & model reachability with a minimal generateContent ping."""
         cleaned = (api_key or "").strip()
         if not cleaned:
             raise ValueError("Gemini AI Studio API anahtari bos.")
         t0 = time.perf_counter()
-        target_model = (model or "gemini-2.5-flash").strip()
+        target_model = (model or "gemini-4-hydrogen").strip()
         try:
             resp = await self._client.post(
                 f"/models/{target_model}:generateContent",
@@ -172,31 +181,43 @@ class GeminiStudioClient:
         *,
         api_key: str,
         model: str,
-        fallback_model: str,
+        fallback_models: Sequence[str] = (),
         messages: list[dict[str, Any]],
         emit: Callable[[SynapseEventType, dict[str, Any]], Awaitable[None]],
         enable_google_search: bool = False,
-        max_output_tokens: int = 2048,
+        thinking_level: str = "",
+        max_output_tokens: int = 8192,
+        first_token_timeout_s: float = 12.0,
     ) -> GeminiStreamResult:
         """Stream chat tokens over Gemini AI Studio SSE; raise GeminiApiFallbackError before tokens on failure."""
         cleaned_key = (api_key or "").strip()
         if not cleaned_key:
             raise GeminiApiFallbackError("missing_api_key")
 
-        primary = (model or "gemini-2.5-flash").strip()
-        secondary = (fallback_model or "").strip()
+        primary = (model or "gemini-4-hydrogen").strip()
         attempts: list[tuple[str, bool]] = [(primary, bool(enable_google_search))]
         if enable_google_search:
             attempts.append((primary, False))
-        if secondary and secondary != primary:
-            attempts.append((secondary, False))
+        seen_fallbacks: set[str] = {primary}
+        for fb in fallback_models:
+            fb_clean = (fb or "").strip()
+            if fb_clean and fb_clean not in seen_fallbacks:
+                seen_fallbacks.add(fb_clean)
+                attempts.append((fb_clean, False))
 
         last_err = "unavailable"
+        now_mono = time.monotonic()
+        live_attempts = [a for a in attempts if self._model_cooldown_until.get(a[0], 0.0) <= now_mono]
+        attempts = live_attempts or attempts[-1:]
         for idx, (cand_model, use_search) in enumerate(attempts):
+            if idx > 0 and self._model_cooldown_until.get(cand_model, 0.0) > time.monotonic():
+                continue
             payload = _build_gemini_payload(
                 messages,
                 enable_google_search=use_search,
                 max_output_tokens=max_output_tokens,
+                model=cand_model,
+                thinking_level=thinking_level,
             )
             t0 = time.perf_counter()
             ttft_ms: float | None = None
@@ -214,9 +235,17 @@ class GeminiStudioClient:
                     f"/models/{cand_model}:streamGenerateContent?alt=sse",
                     headers={"x-goog-api-key": cleaned_key, "Content-Type": "application/json"},
                     json=payload,
+                    timeout=httpx.Timeout(
+                        connect=8.0,
+                        read=max(3.0, first_token_timeout_s),
+                        write=15.0,
+                        pool=10.0,
+                    ),
                 ) as resp:
                     if resp.status_code != 200:
                         last_err = f"http_{resp.status_code}"
+                        if resp.status_code in (404, 429, 500, 503):
+                            self._model_cooldown_until[cand_model] = time.monotonic() + _MODEL_COOLDOWN_S
                         has_more = idx < len(attempts) - 1
                         if has_more and resp.status_code in (400, 404, 429, 500, 503):
                             continue
@@ -244,6 +273,8 @@ class GeminiStudioClient:
                         for cand in chunk.get("candidates") or []:
                             parts = ((cand.get("content") or {}).get("parts")) or []
                             for part in parts:
+                                if part.get("thought"):
+                                    continue
                                 txt = part.get("text")
                                 if not isinstance(txt, str) or not txt:
                                     continue
@@ -286,6 +317,8 @@ class GeminiStudioClient:
                 raise
             except Exception as exc:
                 last_err = f"{type(exc).__name__}: {exc}"
+                if not emitted_any and isinstance(exc, httpx.TimeoutException):
+                    self._model_cooldown_until[cand_model] = time.monotonic() + _MODEL_COOLDOWN_S
                 if emitted_any:
                     content = "".join(full_parts).strip()
                     if content:

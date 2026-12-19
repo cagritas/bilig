@@ -13,6 +13,21 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ---
 
+## [8.3.0] - 2026-12-18
+
+Current Gemini Model Chain, Hidden Cloud Branding & Cloud Prompt Fix
+
+### Changed
+- **Gemini Model Chain ([`brain/config.py`](brain/config.py), [`brain/core/gemini_api_client.py`](brain/core/gemini_api_client.py)):** User-priority engine now targets `gemini-4-hydrogen` (best free-tier model; `thinkingLevel=low`) with fast fallbacks `gemini-3.5-flash-lite` -> `gemini-3.8-flash`, a 12 s first-token deadline per attempt so an overloaded model never stalls a reply, a 10-minute per-model cooldown after timeouts/`429`/`503` so later turns go straight to a healthy model, and `thought` parts filtered from the stream.
+- **Retired Model Migration ([`brain/api/server.py`](brain/api/server.py)):** Persisted UI overrides pinning retired ids (`gemini-2.0-flash`, `gemini-2.5-flash`, ...) are ignored so the new default applies automatically.
+
+### Fixed
+- **Slow Replies:** The retired `gemini-2.0-flash` fallback returned `404`, silently dropping user turns onto the local 30B model (~10 tok/s). The new chain keeps answers on the cloud stream.
+- **Raw Tool-Call JSON:** Cloud turns now use a dedicated system prompt (`build_cloud_system_prompt`) with no local tool instructions and strip stale tool-call JSON from history.
+- **Provider Neutral Chat UI:** User chat no longer shows Gemini thought steps, gear events, or a `Gemini Flash` badge; cloud fallback is logged server-side only.
+
+---
+
 ## [8.2.0] - 2026-12-16
 
 Isolated Gemini AI Studio User Priority, Per-User Hippocampus Recall & Knowledge Distillation

@@ -1,4 +1,4 @@
-"""Tests for BILIG v8.2.0 isolated Gemini AI Studio user priority, fallback, and knowledge distillation."""
+"""Tests for BILIG v8.3.0 isolated Gemini AI Studio user priority, fallback, and knowledge distillation."""
 
 from __future__ import annotations
 
@@ -9,12 +9,16 @@ from typing import Any
 
 import httpx
 import pytest
-from brain.api.protocol import SynapseEnvelope
+from brain.api.protocol import SynapseEnvelope, SynapseEventType
 from brain.api.server import create_app
 from brain.config import BrainSettings
 from brain.core.cortex_router import CortexRouter
 from brain.core.executive_loop import ExecutiveLoop
-from brain.core.gemini_api_client import GeminiStudioClient, is_distillable_general_knowledge
+from brain.core.gemini_api_client import (
+    GeminiStudioClient,
+    _build_gemini_payload,
+    is_distillable_general_knowledge,
+)
 from brain.memory.hippocampus import MemoryContext
 from brain.security.bwrap_sandbox import BwrapSandbox
 from brain.security.policy_engine import PolicyEngine
@@ -99,8 +103,21 @@ def _make_local_qwen_client() -> httpx.AsyncClient:
     return httpx.AsyncClient(base_url="http://127.0.0.1:9999/v1", transport=httpx.MockTransport(handler))
 
 
-def _make_gemini_http_client(mode: str = "ok") -> httpx.AsyncClient:
+def _make_gemini_http_client(
+    mode: str = "ok",
+    captured_requests: list[dict[str, Any]] | None = None,
+) -> httpx.AsyncClient:
     async def handler(request: httpx.Request) -> httpx.Response:
+        if captured_requests is not None and request.content:
+            try:
+                captured_requests.append(
+                    {
+                        "path": request.url.path,
+                        "json": json.loads(request.content.decode("utf-8")),
+                    }
+                )
+            except Exception:
+                pass
         if mode == "429":
             return httpx.Response(429, json={"error": {"code": 429, "message": "quota exceeded"}})
         long_answer = (
@@ -130,7 +147,8 @@ async def test_v82_user_turn_prioritizes_gemini_embeds_memory_and_distills(tmp_p
     )
     stub = _MemoryDistillStubHippocampus()
     local_client = _make_local_qwen_client()
-    gemini_client = GeminiStudioClient(http_client=_make_gemini_http_client("ok"))
+    captured_requests: list[dict[str, Any]] = []
+    gemini_client = GeminiStudioClient(http_client=_make_gemini_http_client("ok", captured_requests))
     loop = ExecutiveLoop(
         settings=cfg,
         registry=ToolRegistry(),
@@ -162,7 +180,21 @@ async def test_v82_user_turn_prioritizes_gemini_embeds_memory_and_distills(tmp_p
         assert stub.recall_calls[-1]["include_global_facts"] is False
         # Technical answer distilled into shared knowledge_cache
         assert len(stub.saved_knowledge) == 1
-        assert stub.saved_knowledge[0]["source_engine"] == "gemini:gemini-2.5-flash"
+        assert stub.saved_knowledge[0]["source_engine"] == "gemini:gemini-4-hydrogen"
+
+        # Cloud turn NEVER exposes Gemini in THOUGHT_STEP, ROUTER_GEAR, or search_web_local prompt
+        assert not any(
+            "gemini" in str(e.payload.get("text", "")).lower()
+            for e in events
+            if e.event_type == SynapseEventType.THOUGHT_STEP
+        )
+        assert not any(e.event_type == SynapseEventType.ROUTER_GEAR for e in events)
+        assert captured_requests
+        sys_inst = str(
+            ((captured_requests[0]["json"].get("systemInstruction") or {}).get("parts") or [{}])[0].get("text", "")
+        )
+        assert "search_web_local" not in sys_inst
+        assert "Gemini" not in sys_inst
 
         # Personal identity turns MUST NOT distill into global knowledge_cache
         assert is_distillable_general_knowledge("Benim adim Ahmet ve 28 yasindayim", "Memnun oldum Ahmet!" * 10) is False
@@ -293,3 +325,83 @@ def test_v82_admin_gemini_endpoints_permissions_and_0600_storage(tmp_path: Path)
         ping = client.post("/v1/admin/gemini/test", headers={"X-Bilig-Token": admin_tok}, json={})
         assert ping.status_code == 200
         assert ping.json()["ok"] is True
+
+
+def test_v83_gemini_thinking_config_only_for_gemini_4_and_retired_override_migration(tmp_path: Path) -> None:
+    p_v4 = _build_gemini_payload(
+        [{"role": "user", "content": "Merhaba"}],
+        enable_google_search=False,
+        max_output_tokens=1024,
+        model="gemini-4-hydrogen",
+        thinking_level="low",
+    )
+    assert p_v4["generationConfig"]["thinkingConfig"] == {"thinkingLevel": "low"}
+
+    p_v38 = _build_gemini_payload(
+        [{"role": "user", "content": "Merhaba"}],
+        enable_google_search=False,
+        max_output_tokens=1024,
+        model="gemini-3.8-flash",
+        thinking_level="low",
+    )
+    assert "thinkingConfig" not in p_v38["generationConfig"]
+
+    rt_dir = tmp_path / "rt"
+    rt_dir.mkdir(parents=True, exist_ok=True)
+    (rt_dir / "ui_runtime_overrides.json").write_text(
+        json.dumps({"gemini_api_model": "gemini-2.5-flash", "ai_mode": "local_only"}),
+        encoding="utf-8",
+    )
+    cfg = BrainSettings(
+        hmac_secret_path=tmp_path / ".hmac_secret",
+        hud_token_path=tmp_path / ".hud_token",
+        invite_key_path=tmp_path / ".invite_key",
+        gemini_api_key_path=tmp_path / ".gemini_api_key",
+        runtime_dir=rt_dir,
+        company_projects_dir=tmp_path / "projects",
+        company_worktrees_dir=tmp_path / "worktrees",
+        enable_voice=False,
+        enable_nightly_rnd=False,
+    )
+    app = create_app(cfg)
+    assert app.state.runtime.settings.gemini_api_model == "gemini-4-hydrogen"
+
+
+@pytest.mark.asyncio
+async def test_v83_overloaded_primary_enters_cooldown_and_is_skipped() -> None:
+    calls: list[str] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        model = request.url.path.split("/models/")[1].split(":")[0]
+        calls.append(model)
+        if model == "gemini-4-hydrogen":
+            return httpx.Response(503, json={"error": {"code": 503}})
+        sse = 'data: {"candidates":[{"content":{"parts":[{"text":"Hizli yanit."}]}}]}\n\n'
+        return httpx.Response(200, content=sse.encode("utf-8"), headers={"content-type": "text/event-stream"})
+
+    client = GeminiStudioClient(
+        http_client=httpx.AsyncClient(
+            base_url="https://generativelanguage.googleapis.com/v1beta",
+            transport=httpx.MockTransport(handler),
+        )
+    )
+
+    async def emit(_et: Any, _p: dict[str, Any]) -> None:
+        return None
+
+    kwargs = {
+        "api_key": "k",
+        "model": "gemini-4-hydrogen",
+        "fallback_models": ("gemini-3.5-flash-lite",),
+        "messages": [{"role": "user", "content": "Merhaba"}],
+        "emit": emit,
+    }
+    r1 = await client.stream_chat(**kwargs)
+    assert r1.model_used == "gemini-3.5-flash-lite"
+    assert calls == ["gemini-4-hydrogen", "gemini-3.5-flash-lite"]
+
+    calls.clear()
+    r2 = await client.stream_chat(**kwargs)
+    assert r2.model_used == "gemini-3.5-flash-lite"
+    assert calls == ["gemini-3.5-flash-lite"]
+    await client.close()

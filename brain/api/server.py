@@ -36,6 +36,7 @@ from brain.company.nightly_rnd import NightlyRnDEngine
 from brain.company.orchestrator import CompanyOrchestrator
 from brain.company.specs import CompanyMissionRequest, CompanyProjectRequest
 from brain.config import (
+    RETIRED_GEMINI_MODELS,
     BrainSettings,
     ensure_hmac_secret,
     ensure_hud_token,
@@ -494,6 +495,8 @@ class BrainRuntime:
             raw = json.loads(self._overrides_path.read_text(encoding="utf-8"))
             if isinstance(raw, dict):
                 validated = RuntimeSettingsPatchRequest(**raw).model_dump(exclude_none=True)
+                if validated.get("gemini_api_model") in RETIRED_GEMINI_MODELS:
+                    validated.pop("gemini_api_model", None)
                 for k, v in validated.items():
                     setattr(self.settings, k, v)
         except Exception:
@@ -523,6 +526,8 @@ class BrainRuntime:
         prev_nightly = bool(self.settings.enable_nightly_rnd)
         for k, v in patch.items():
             if k in allowed_keys and v is not None:
+                if k == "gemini_api_model" and v in RETIRED_GEMINI_MODELS:
+                    continue
                 setattr(self.settings, k, v)
 
         new_nightly = bool(self.settings.enable_nightly_rnd)

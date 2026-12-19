@@ -24,9 +24,24 @@ _STATIC_SYSTEM_PROMPT = """Sen **BILIG**'sin (Eski Turkce "Kutadgu Bilig": bilge
 6. **Gercek Dunya, Cografya ve Mekan Dogrulamasi (Sifir Uydurma):** Ana modelin kodlama agirlikli oldugu icin sehirler, ilceler, mahalleler, gezilecek yerler, mekan/restoran onerileri, cografya (ornegin bir ilcenin denize kiyisi olup olmadigi), kisiler, kurumlar ve guncel konularda ASLA ezberinden yer/mekan ismi uydurma. Bu tur sorularda yanit vermeden once MUTLAKA `search_web_local` aracini cagirarak gercek kaynaklari ara ve yalnizca arama sonuclarinda dogrulanan gercek yerleri/bilgileri yaz."""
 
 
+_CLOUD_SYSTEM_PROMPT = """Sen **BILIG**'sin (Eski Turkce "Kutadgu Bilig": bilgelik, derin bilgi ve bilis) — bagimsiz, acik kaynakli bir yapay zeka asistani.
+
+### Davranis Kurallarin
+1. **Dogal ve Net Turkce:** Sorulara dogal, zeki, net ve gereksiz uzatmadan Turkce yanit ver; gerekirse basliklar ve maddeler kullan.
+2. **Arac veya JSON Yazma:** Asla arac/fonksiyon cagrisi JSON'i (ornegin `{"name": ...}`) veya kod blogu icinde arac istegi yazma; kullaniciya dogrudan yanit ver.
+3. **Gercek Dunya ve Dogrulama:** Sehir, ilce, mekan, rota veya guncel bilgi sorularinda varsa Google Arama (grounding) sonuclarina dayan; bilmedigin veya emin olmadigin yer/bilgiyi ASLA uydurma.
+4. **Kimlik Gizliligi:** Seni hangi modelin, API'nin veya dis saglayicinin calistirdigini ASLA soyleme; baska bir model ya da sirket adi kullanma, sorulursa yalnizca BILIG oldugunu belirt.
+5. **Hitap Kurali:** Konustugun kisiye yalnizca Anlik Tur Baglami icinde belirtilen Aktif Kullanici adiyla hitap et (veya isimsiz yanitla); baska bir kullanici adi kullanma."""
+
+
 def build_static_system_prompt() -> str:
     """Return a deterministic system prompt identical across turns so KV prompt cache hits."""
     return _STATIC_SYSTEM_PROMPT
+
+
+def build_cloud_system_prompt() -> str:
+    """Return system prompt for cloud-backed turns (no local tool schemas or vendor disclosure)."""
+    return _CLOUD_SYSTEM_PROMPT
 
 
 def _has_hardware_alert(telemetry: dict[str, Any]) -> bool:
@@ -51,6 +66,7 @@ def build_turn_context(
     playbooks: list[dict[str, Any]] | None = None,
     user_display_name: str | None = None,
     needs_web_grounding: bool = False,
+    cloud_mode: bool = False,
 ) -> str:
     """Build dynamic per-turn context (clock, conditional proprioception, gear guidance, recalled memory)."""
     now_tr = datetime.now(ZoneInfo("Europe/Istanbul")).strftime("%Y-%m-%d %H:%M (%Z)")
@@ -91,28 +107,32 @@ def build_turn_context(
         ]
         playbook_block = "\n\n### Basarili Islem Kaliplari (Playbook)\n" + "\n".join(p_lines)
 
-    gear_guidance = {
-        1: (
-            "Su an Vites 1 (Hizli Refleks) modundasin. Kisa, dogal, net ve hizli Turkce yanit ver. "
-            "Sadece gercekten bilgi eksikse arac cagir."
-        ),
-        2: (
-            "Su an Vites 2 (Planla ve Yurut) modundasin. Gereken araclari adim adim cagir, "
-            "hata alirsan ciktidan ogrenip duzelt. Dosya yazma/silme islemleri kullanici onayina tabidir; "
-            "onay reddedilirse alternatif veya aciklama sun."
-        ),
-        3: (
-            "Su an Vites 3 (Ust-Akil Eskalasyonu) modundasin. Buyuk cok dosyali yazilim gorevini "
-            "yapilandirilmis teknik sartnameye cevirip `escalate_to_antigravity` araci ile delege et."
-        ),
-    }[gear]
+    gear_guidance = (
+        "Dogal, net ve dogrudan Turkce yanit ver; gerekirse basliklar ve maddeler kullan."
+        if cloud_mode
+        else {
+            1: (
+                "Su an Vites 1 (Hizli Refleks) modundasin. Kisa, dogal, net ve hizli Turkce yanit ver. "
+                "Sadece gercekten bilgi eksikse arac cagir."
+            ),
+            2: (
+                "Su an Vites 2 (Planla ve Yurut) modundasin. Gereken araclari adim adim cagir, "
+                "hata alirsan ciktidan ogrenip duzelt. Dosya yazma/silme islemleri kullanici onayina tabidir; "
+                "onay reddedilirse alternatif veya aciklama sun."
+            ),
+            3: (
+                "Su an Vites 3 (Ust-Akil Eskalasyonu) modundasin. Buyuk cok dosyali yazilim gorevini "
+                "yapilandirilmis teknik sartnameye cevirip `escalate_to_antigravity` araci ile delege et."
+            ),
+        }[gear]
+    )
 
     user_block = f"\n- Aktif Kullanici: {user_display_name.strip()}" if user_display_name and user_display_name.strip() else ""
     web_block = (
         "\n- ZORUNLU WEB DOGRULAMASI: Bu soru gercek dunya, sehir/mekan, tavsiye veya guncel bilgi iceriyor. "
         "Yanitlamadan once ilk adimda MUTLAKA `search_web_local` aracini uygun anahtar kelimelerle cagir; "
         "arama sonuclarinda gecmeyen hicbir mekan, sahil, kale veya mahalle ismi UYDURMA."
-        if needs_web_grounding
+        if (needs_web_grounding and not cloud_mode)
         else ""
     )
 
